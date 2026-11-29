@@ -138,3 +138,18 @@ test('lastData.dat : inventaire à la racine (AlecaFrame ≤ 3.0.6) ou dans Inve
   assert.deepStrictEqual(unwrapInventory({ MissionRewards: [], InventoryJson: JSON.stringify(inv) }), inv);
   assert.throws(() => unwrapInventory({ MissionRewards: [] }), /inventaire introuvable/);
 });
+
+test('import : un riven vendu (absent de l\'inventaire, annonce fermée) est retiré ; encore en vente = gardé + avertissement', () => {
+  const st = [{ stat: 'multishot', value: 10, positive: true }];
+  const mk = (id, auction) => ({ item_id: id, weapon: 'Phantasma', weapon_url_name: 'phantasma', stats: st, pos: ['multishot'], neg: [],
+                                 auction_id: auction, listed: true, listed_price: 40 });
+  const sold = mk('vendu', 'annonce-fermee'), stillListed = mk('vendu2', 'annonce-active');
+  const active = [{ id: 'annonce-active', buyout_price: 40, item: { weapon_url_name: 'zzz', attributes: [] } }];
+  const r = mergeRivens([sold, stillListed], [], active, { prune: true });
+  assert.deepStrictEqual(r.removed.map(x => x.item_id), ['vendu']);
+  assert.deepStrictEqual(r.rivens.map(x => x.item_id), ['vendu2']);
+  assert.ok(r.log.some(l => /encore active/.test(l)));
+  // annonces illisibles (null) : on ne touche à rien
+  const unknown = mergeRivens([sold], [], null, { prune: true });
+  assert.strictEqual(unknown.removed.length, 0);
+});

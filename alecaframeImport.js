@@ -246,6 +246,22 @@ function mergeRivens(existing, converted, auctions, { includeListed = false, pru
   }
   if (auctions) for (const [k, a] of byAuction) if (a === null) log.push(`2 annonces identiques (${k}) : statut "listed" non attribué`);
 
+  // Rivens qui ne sont plus dans l'inventaire (vendus, échangés, fusionnés) : leur statut d'annonce n'était
+  // jamais remis à jour, si bien qu'un auction_id périmé les gardait à vie. Si les annonces sont connues :
+  //  - annonce fermée -> auction_id retiré (le riven peut alors être nettoyé)
+  //  - annonce encore active -> gardé, avec un avertissement (vendu en jeu mais annonce à retirer)
+  if (auctions) {
+    const activeIds = new Set(auctions.map(a => a.id));
+    out.forEach((r, j) => {
+      if (used.has(j) || !r.auction_id) return;
+      if (activeIds.has(r.auction_id)) {
+        log.push(`⚠ ${r.weapon} ${r.riven_name || ''} n'est plus dans ton inventaire mais son annonce ${r.auction_id} est encore active : pense à la retirer.`);
+      } else {
+        delete r.auction_id; delete r.listed_price; r.listed = false;
+      }
+    });
+  }
+
   let removed = [];
   if (prune) {
     const keep = [];
