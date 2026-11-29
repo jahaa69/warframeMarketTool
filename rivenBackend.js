@@ -326,6 +326,7 @@ function registerRivenIpc({ ipcMain, dialog, getWindow, dir, Notification, setti
 
   // Prix d'un riven + point d'historique (partagé par le bouton, la courbe et le relevé quotidien)
   async function priceAndRecord(r) {
+    if (!r.weapon_url_name) throw new Error(r.unsupported || 'arme inconnue de warframe.market : prix indisponible');
     const info = await marketPrice(r);
     try { info.de = deFor(await deWeeklyStats(), r); } catch { info.de = null; }   // repli facultatif
     const suggested = suggestPrice(r, info);

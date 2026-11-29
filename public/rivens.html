@@ -51,6 +51,7 @@
   .verdict.inconnu{color:var(--text-muted);border-color:var(--text-dim)}
   .setup{padding:8px 12px;margin-bottom:8px;border-left:3px solid var(--accent-red);background:rgba(200,74,58,.08);color:var(--accent-red);font-weight:600}
   .setup a{color:var(--gold);margin-left:6px}
+  td.unsupported{color:var(--gold);cursor:help}
   td.listed{color:var(--text-muted);white-space:nowrap} td.listed.undercut{color:var(--accent-red);font-weight:700}
   .advice{font:11px 'Share Tech Mono',monospace;margin-top:3px;color:var(--text-muted);cursor:help}
   .advice.haute{color:var(--success)} .advice.moyenne{color:var(--gold)} .advice.faible{color:var(--accent-red)}
@@ -129,7 +130,7 @@ function render() {
     const unsell = mk('button', { textContent: 'Retirer', className: 'danger' }); unsell.onclick = () => doUnsell(i);
     const graph = mk('button', { textContent: 'Courbe' }); graph.onclick = () => showChart(i);
     const tr = mk('tr', {},
-      mk('td', { textContent: r.weapon }), stats,
+      mk('td', r.unsupported ? { className: 'unsupported', title: r.unsupported, textContent: `${r.weapon} ⚠` } : { textContent: r.weapon }), stats,
       mk('td', { textContent: `${r.mastery_level ?? '?'} / ${r.re_rolls ?? '?'}` }),
       mk('td', { textContent: r.n ?? '' }), mk('td', { textContent: r.min ?? '' }), mk('td', { textContent: r.median ?? '' }),
       mk('td', { className: 'listed' + (r.listed_price && r.min && r.min < r.listed_price ? ' undercut' : ''),

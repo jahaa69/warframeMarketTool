@@ -160,19 +160,25 @@ function convertRiven(upgrade, af, wfm) {
   const afWeapon = af.weaponStats[f.compat] || af.weaponStats[COMPAT_ALIAS[f.compat]];
   if (!w && afWeapon) w = wfm.weaponByName[String(afWeapon.name).toLowerCase()];
   const weaponName = w ? w.i18n.en.name : (afWeapon && afWeapon.name) || f.compat.split('/').pop();
-  if (!w) warnings.push(`arme « ${weaponName} » inconnue de warframe.market (prix et vente impossibles)`);
+  // Arme non reconnue : le riven est QUAND MÊME affiché (jamais caché), mais sans prix ni vente possibles
+  const unsupported = w ? null : `arme « ${weaponName} » inconnue de warframe.market : prix et vente impossibles`;
+  if (unsupported) warnings.push(unsupported);
   const disposition = w ? w.disposition : afWeapon && afWeapon.omegaAtt;
   const typeStats = (af.dataByRivenInternalID[upgrade.ItemType] || {}).rivenStats || {};
   const buffs = f.buffs, curses = f.curses || [];
   const mods = af.modifiersBasedOnTraitCount.find(m => m.goodModifiersCount === buffs.length && m.badModifiersCount === curses.length);
-  if (!disposition || !mods) return { skip: `${weaponName} : disposition ou combinaison de stats inconnue`, id };
+  if (!mods) return { skip: `${weaponName} : combinaison de stats inconnue (${buffs.length} positives, ${curses.length} négative)`, id };
+  if (!disposition) warnings.push("disposition de l'arme inconnue : valeurs des stats non calculables");
 
   const stats = [];
   for (const [list, good] of [[buffs, true], [curses, false]]) for (const b of list) {
     const tag = TAG_ALIAS[b.Tag] || b.Tag;
     const attr = wfm.attrByTag[tag], def = typeStats[b.Tag] || typeStats[tag];
     if (!attr) { warnings.push(`stat ${b.Tag} inconnue de warframe.market`); continue; }
-    if (!def) { warnings.push(`stat ${b.Tag} absente du cache AlecaFrame (valeur inconnue)`); stats.push({ stat: attr.slug, value: null, positive: good }); continue; }
+    if (!def || !disposition) {
+      if (!def) warnings.push(`stat ${b.Tag} absente du cache AlecaFrame (valeur inconnue)`);
+      stats.push({ stat: attr.slug, value: null, positive: good }); continue;
+    }
     const frac = def.baseValue * disposition * (good ? mods.goodModifierMultiplier : mods.badModifierMultiplier)
                * (0.9 + 0.2 * (b.Value / RAND_MAX)) * ((f.lvl || 0) + 1) * VALUE_SCALE;
     const percent = /\|val\|%|\|STAT1\|%/.test(def.localizationString || '');
@@ -185,12 +191,12 @@ function convertRiven(upgrade, af, wfm) {
   // Nom : stats positives triées par aléa décroissant -> Préfixe1[-préfixe2]suffixeN (vérifié sur tes annonces)
   let rivenName = null;
   const named = [...buffs].sort((a, b) => b.Value - a.Value).map(b => wfm.attrByTag[TAG_ALIAS[b.Tag] || b.Tag]);
-  if (named.every(Boolean)) {
+  if (named.length >= 2 && named.every(Boolean)) {      // un riven a toujours 2 ou 3 stats positives en jeu
     const pre = named.slice(0, -1).map(a => a.prefix.toLowerCase()), suf = named[named.length - 1].suffix.toLowerCase();
     rivenName = capitalize(pre[0]) + (pre.length > 1 ? '-' + pre.slice(1).join('') : '') + suf;
   } else warnings.push('nom du riven non calculable');
 
-  const weaponUrl = w ? w.slug : weaponName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const weaponUrl = w ? w.slug : null;               // pas de faux identifiant : évite des recherches vouées à l'échec
   return { riven: {
     item_id: id, source: 'alecaframe',
     weapon: weaponName, riven_name: rivenName, stats,
@@ -198,6 +204,7 @@ function convertRiven(upgrade, af, wfm) {
     polarity: POLARITY[f.pol] || '', weapon_url_name: weaponUrl,
     pos: stats.filter(s => s.positive).map(s => s.stat), neg: stats.filter(s => !s.positive).map(s => s.stat),
     listed: false,
+    ...(unsupported ? { unsupported } : {}),
   }, warnings };
 }
 

@@ -153,3 +153,18 @@ test('import : un riven vendu (absent de l\'inventaire, annonce fermée) est ret
   const unknown = mergeRivens([sold], [], null, { prune: true });
   assert.strictEqual(unknown.removed.length, 0);
 });
+
+test('import : un riven dont l\'arme est inconnue est affiché quand même (pas de prix, vente bloquée)', () => {
+  const { convertRiven } = require('../alecaframeImport');
+  const af = { weaponStats: {}, modifiersBasedOnTraitCount: [{ goodModifiersCount: 1, badModifiersCount: 0, goodModifierMultiplier: 1, badModifierMultiplier: 0 }],
+               dataByRivenInternalID: { T: { rivenStats: { WeaponFireIterationsMod: { baseValue: 0.01, localizationString: '|val|% Multishot' } } } } };
+  const wfm = { weaponByRef: {}, weaponByName: {}, attrByTag: { WeaponFireIterationsMod: { slug: 'multishot', prefix: 'Sati', suffix: 'Can' } } };
+  const up = { ItemType: 'T', ItemId: { $oid: 'x1' },
+               UpgradeFingerprint: JSON.stringify({ compat: '/Lotus/Weapons/Nouvelle/ArmeInconnue', buffs: [{ Tag: 'WeaponFireIterationsMod', Value: 1 }], lvlReq: 8 }) };
+  const r = convertRiven(up, af, wfm);
+  assert.ok(r.riven, 'le riven doit être gardé, pas ignoré');
+  assert.strictEqual(r.riven.weapon, 'ArmeInconnue');
+  assert.strictEqual(r.riven.weapon_url_name, null);
+  assert.match(r.riven.unsupported, /inconnue de warframe\.market/);
+  assert.strictEqual(r.riven.stats[0].value, null);       // valeur inconnue -> vente réelle bloquée
+});
