@@ -130,3 +130,11 @@ test('vente : un riven déjà en vente est refusé (pas de doublon), même en si
     assert.ok(sim.ok && sim.text.startsWith('SIMULATION'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('lastData.dat : inventaire à la racine (AlecaFrame ≤ 3.0.6) ou dans InventoryJson (≥ 3.0.7)', () => {
+  const { unwrapInventory } = require('../alecaframeImport');
+  const inv = { Upgrades: [{ ItemType: '/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare' }] };
+  assert.strictEqual(unwrapInventory(inv), inv);
+  assert.deepStrictEqual(unwrapInventory({ MissionRewards: [], InventoryJson: JSON.stringify(inv) }), inv);
+  assert.throws(() => unwrapInventory({ MissionRewards: [] }), /inventaire introuvable/);
+});

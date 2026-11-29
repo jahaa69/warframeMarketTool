@@ -29,6 +29,11 @@ const TAG_ALIAS = {
   WeaponMeleeFactionDamageGrineer: 'WeaponFactionDamageGrineer',
   WeaponMeleeFactionDamageInfested: 'WeaponFactionDamageInfested',
 };
+// Armes dont l'identifiant du jeu (champ "compat" du riven) diffère de celui de warframe.market
+const COMPAT_ALIAS = {
+  // Vinquibus en mode mêlée (baïonnette) : riven de mêlée, "vinquibus_melee" sur warframe.market (constaté 2026-11-30)
+  '/Lotus/Weapons/Tenno/Bayonet/TnBayonetMeleeWeapon': '/Lotus/Weapons/Tenno/Bayonet/TnBayonetRifleWeapon_melee',
+};
 const POLARITY = { AP_ATTACK: 'madurai', AP_DEFENSE: 'vazarin', AP_TACTIC: 'naramon',
                    AP_POWER: 'zenurik', AP_WARD: 'unairu', AP_PRECEPT: 'penjaga', AP_UMBRA: 'umbra' };
 const RAND_MAX = 0x3FFFFFFF;
@@ -82,10 +87,25 @@ async function readInventory() {
   try {
     const d = crypto.createDecipheriv('aes-128-cbc', key, iv);
     text = Buffer.concat([d.update(fs.readFileSync(dat)), d.final()]).toString('utf8').replace(/^﻿/, '');
-    return { inv: JSON.parse(text), file: dat, mtime: fs.statSync(dat).mtime };
+    return { inv: unwrapInventory(JSON.parse(text)), file: dat, mtime: fs.statSync(dat).mtime };
   } catch (e) {
     throw new Error(`Déchiffrement de lastData.dat impossible (${e.message}) : format AlecaFrame modifié ?`);
   }
+}
+
+/**
+ * Pur (testable). Renvoie l'inventaire Warframe quel que soit le format de lastData.dat :
+ *  - jusqu'à AlecaFrame 3.0.6 : l'inventaire est directement à la racine (Upgrades, RawUpgrades, …)
+ *  - depuis 3.0.7 (constaté le 2026-11-30) : il est dans "InventoryJson", sous forme de CHAÎNE JSON, entouré
+ *    d'autres données (MissionRewards, InventoryChanges, …)
+ */
+function unwrapInventory(data) {
+  if (data && Array.isArray(data.Upgrades)) return data;
+  if (data && data.InventoryJson != null) {
+    const inner = typeof data.InventoryJson === 'string' ? JSON.parse(data.InventoryJson) : data.InventoryJson;
+    if (inner && Array.isArray(inner.Upgrades)) return inner;
+  }
+  throw new Error("inventaire introuvable dans lastData.dat (ni à la racine, ni dans InventoryJson) : format AlecaFrame modifié");
 }
 
 function readAfRivenData() {
@@ -130,10 +150,14 @@ const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 function convertRiven(upgrade, af, wfm) {
   const f = JSON.parse(upgrade.UpgradeFingerprint || '{}');
   const id = upgrade.ItemId && (upgrade.ItemId.$oid || upgrade.ItemId);
-  if (!f.compat || !f.buffs || !f.buffs.length) return { skip: 'riven sans arme ou sans stats (non dévoilé ?)', id };
+  if (!f.compat || !f.buffs || !f.buffs.length) {
+    const ch = f.challenge;                            // riven voilé dont le défi de dévoilement est commencé
+    return { skip: ch ? `riven voilé (${upgrade.ItemType.split('/').pop().replace(/RandomModRare$/, '')}) : défi en cours ` +
+                        `${ch.Progress ?? 0}/${ch.Required ?? '?'}, pas encore dévoilé` : 'riven sans arme ni stats (pas encore dévoilé ?)', id };
+  }
   const warnings = [];
-  let w = wfm.weaponByRef[f.compat];
-  const afWeapon = af.weaponStats[f.compat];
+  let w = wfm.weaponByRef[f.compat] || wfm.weaponByRef[COMPAT_ALIAS[f.compat]];
+  const afWeapon = af.weaponStats[f.compat] || af.weaponStats[COMPAT_ALIAS[f.compat]];
   if (!w && afWeapon) w = wfm.weaponByName[String(afWeapon.name).toLowerCase()];
   const weaponName = w ? w.i18n.en.name : (afWeapon && afWeapon.name) || f.compat.split('/').pop();
   if (!w) warnings.push(`arme « ${weaponName} » inconnue de warframe.market (prix et vente impossibles)`);
@@ -256,9 +280,15 @@ async function importFromAlecaFrame(existing, options = {}, fetchFn = fetch) {
     catch (e) { auctionsInfo = `annonces non vérifiées (${e.message}) : statut "listed" inchangé`; }
   }
   // sécurité : si les annonces n'ont pas pu être lues, on ne nettoie pas les entrées qui avaient un auction_id
+  // Garde-fou : un inventaire sans aucun riven alors que la liste en contient = lecture suspecte (format changé ?)
+  // -> on ne retire rien, pour ne jamais vider la liste par erreur.
+  if (!converted.length && existing.length && options.prune) {
+    options = { ...options, prune: false };
+    warnings.unshift(`⚠ Aucun riven lu dans l'inventaire alors que ta liste en contient ${existing.length} : nettoyage annulé par sécurité.`);
+  }
   const res = mergeRivens(existing, converted, auctions, options);
   return { ...res, inventoryRivens: converted.length, warnings, auctionsInfo, source: file, sourceDate: mtime };
 }
 
-module.exports = { importFromAlecaFrame, mergeRivens, convertRiven, readInventory, findDll, findKeyIv, statKey,
+module.exports = { importFromAlecaFrame, mergeRivens, convertRiven, readInventory, unwrapInventory, findDll, findKeyIv, statKey,
                    TAG_ALIAS, POLARITY, VALUE_SCALE };
