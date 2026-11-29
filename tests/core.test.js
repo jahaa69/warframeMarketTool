@@ -168,3 +168,25 @@ test('import : un riven dont l\'arme est inconnue est affiché quand même (pas 
   assert.match(r.riven.unsupported, /inconnue de warframe\.market/);
   assert.strictEqual(r.riven.stats[0].value, null);       // valeur inconnue -> vente réelle bloquée
 });
+
+test('Vosfor : exclut favoris, équipés repérés, valeur connue seulement pour les non rangés', () => {
+  const { listArcanes, VOSFOR } = require('../vosfor');
+  assert.strictEqual(Object.keys(VOSFOR).length, 166);
+  const A = '/Lotus/Upgrades/CosmeticEnhancers/Defensive/InstantShieldOnDamage';     // Arcane Barrier (98)
+  const B = '/Lotus/Upgrades/CosmeticEnhancers/Offensive/Fav';
+  const inv = {
+    RawUpgrades: [{ ItemType: A, ItemCount: 3 }, { ItemType: B, ItemCount: 5 }, { ItemType: '/Lotus/Upgrades/CosmeticEnhancers/Peculiars/EvilSpiritMod', ItemCount: 1 }],
+    Upgrades: [{ ItemType: A, ItemId: { $oid: 'eq1' }, UpgradeFingerprint: '{"lvl":5}' }, { ItemType: A, ItemId: { $oid: 'free1' }, UpgradeFingerprint: '{"lvl":2}' }],
+    Suits: [{ Configs: [{ Upgrades: ['eq1'] }] }],
+  };
+  const items = new Map([[A, { name: 'Arcane Barrier', rarity: 'legendary', maxRank: 5 }]]);
+  const { rows, favouritesSkipped } = listArcanes(inv, new Set([B]), items);
+  assert.strictEqual(favouritesSkipped, 5);
+  assert.ok(!rows.some(r => /Peculiars/.test(r.type)));                 // les mods "Peculiar" ne sont pas des arcanes
+  const unr = rows.find(r => r.rank === 0);
+  assert.deepStrictEqual([unr.count, unr.vosforEach, unr.vosforTotal], [3, 98, 294]);
+  assert.strictEqual(rows.find(r => r.rank === 5).equipped, true);
+  const r2 = rows.find(r => r.rank === 2);
+  assert.strictEqual(r2.equipped, false);
+  assert.strictEqual(r2.vosforEach, null);                               // rangé : non documenté -> inconnu
+});

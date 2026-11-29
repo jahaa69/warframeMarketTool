@@ -5,6 +5,7 @@ const fetch = require("node-fetch");
 const { saveMarketData, saveHistoricalPrices, getHistoricalPrices, getMarketData, clearTodayData } = require('./database.js');
 const { registerRivenIpc, barometer } = require('./rivenBackend.js');
 const { createSettings, diagnostics } = require('./settings.js');
+const { registerVosforIpc } = require('./vosfor.js');
 
 let mainWindow = null;
 
@@ -176,6 +177,9 @@ app.whenReady().then(async () => {
     try { return { ok: true, ...settings.set(updates) }; }
     catch (err) { return { ok: false, error: err.message }; }
   });
+  // Onglet Vosfor : arcanes non favoris d'AlecaFrame (lecture seule)
+  registerVosforIpc({ ipcMain });
+
   ipcMain.handle('settings:diagnostics', () => diagnostics({
     jsonPath: process.env.RIVENS_JSON || path.join(dataDir, 'rivens.json'),
     Notification,

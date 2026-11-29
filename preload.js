@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('riven', {
 });
 
 // Page Paramètres : le token est en écriture seule (get() ne renvoie que "défini / non défini").
+// Onglet Vosfor : lecture seule de l'inventaire et des favoris AlecaFrame
+contextBridge.exposeInMainWorld('vosfor', {
+  list:        ()        => ipcRenderer.invoke('vosfor:list'),
+});
+
 contextBridge.exposeInMainWorld('settings', {
   get:         ()        => ipcRenderer.invoke('settings:get'),
   set:         updates   => ipcRenderer.invoke('settings:set', updates),

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- CSP : scripts inline uniquement, polices Google Fonts (comme les autres pages) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'">
+<title>Vosfor – Warframe Market Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --gold:#c8a84b;--gold-dim:#8a6f2e;--gold-glow:rgba(200,168,75,.15);
+    --bg-void:#080a0c;--bg-panel:#0d1117;--bg-card:#111820;--bg-row:#0f151d;
+    --border:rgba(200,168,75,.2);--border-bright:rgba(200,168,75,.5);
+    --text-primary:#e8dfc8;--text-muted:#7a8a9a;--text-dim:#3a4a5a;
+    --accent-blue:#3a8fc8;--accent-red:#c84a3a;--success:#4ac88a;--vosfor:#6fd3c4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:500 15px 'Rajdhani',sans-serif;background:var(--bg-void);color:var(--text-primary)}
+  .header{display:flex;align-items:center;gap:16px;padding:22px 32px 18px;border-bottom:1px solid var(--border);position:relative}
+  .header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+  .logo-mark{width:32px;height:32px;border:1.5px solid var(--gold);transform:rotate(45deg);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .logo-mark::after{content:'';width:14px;height:14px;background:var(--gold)}
+  h1{font-size:20px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:0}
+  h1 span{color:var(--text-muted);font-weight:400}
+  .header-right{margin-left:auto;display:flex;gap:8px}
+  .main{padding:24px 32px;display:flex;flex-direction:column;gap:14px}
+  a.btn,button{font:600 13px 'Rajdhani',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:6px 16px;cursor:pointer;
+    border:1px solid var(--border);background:transparent;color:var(--text-primary);text-decoration:none;display:inline-block;
+    transition:all .12s ease;clip-path:polygon(6px 0%,100% 0%,calc(100% - 6px) 100%,0% 100%)}
+  a.btn:hover,button:hover:not(:disabled){border-color:var(--gold);color:var(--gold);background:var(--gold-glow)}
+  button:disabled{opacity:.4;cursor:default}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .card{background:var(--bg-panel);border:1px solid var(--border);padding:12px 14px}
+  .card .k{font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--text-muted)}
+  .card .v{font:26px 'Share Tech Mono',monospace;color:var(--vosfor);margin-top:4px}
+  .card .s{font-size:13px;color:var(--text-muted)}
+  .bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:var(--bg-panel);border:1px solid var(--border)}
+  .bar label{color:var(--text-muted);font-weight:600;display:flex;align-items:center;gap:6px}
+  input[type=search]{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);padding:5px 9px;font:13px 'Share Tech Mono',monospace;min-width:220px}
+  input:focus{outline:none;border-color:var(--gold)}
+  table{width:100%;border-collapse:collapse;background:var(--bg-panel);border:1px solid var(--border)}
+  th,td{padding:7px 12px;border-bottom:1px solid rgba(200,168,75,.06);text-align:left}
+  th{font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-dim);border-bottom:1px solid var(--border);cursor:pointer;user-select:none;white-space:nowrap}
+  th:hover,th.sorted{color:var(--gold)}
+  tbody tr:nth-child(odd){background:var(--bg-row)}
+  td.num{font-family:'Share Tech Mono',monospace;text-align:right} th.num{text-align:right}
+  td.vos{color:var(--vosfor)} td.unknown{color:var(--text-dim);cursor:help}
+  .rar{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  .rar.common{color:#b08a5b} .rar.uncommon{color:#c0c4c8} .rar.rare{color:var(--gold)} .rar.legendary{color:#e6e6e6;text-shadow:0 0 6px #fff8}
+  .tag{font-size:11px;padding:1px 6px;border:1px solid;margin-left:6px}
+  .tag.eq{color:var(--accent-red);border-color:rgba(200,74,58,.5)}
+  #msg{font:12px 'Share Tech Mono',monospace;color:var(--text-muted)} #msg.err{color:var(--accent-red)}
+  .note{font-size:13px;color:var(--text-muted)}
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="logo-mark"></div>
+  <h1>Vosfor <span>// arcanes non favoris</span></h1>
+  <div class="header-right"><a class="btn" href="index.html">← Marché</a><a class="btn" href="rivens.html">Rivens</a><a class="btn" href="settings.html" title="Paramètres et diagnostic">⚙ Paramètres</a></div>
+</header>
+<main class="main">
+  <div class="cards">
+    <div class="card"><div class="k">Vosfor récupérable</div><div class="v" id="cTotal">—</div><div class="s" id="cTotalSub">arcanes non rangés affichés</div></div>
+    <div class="card"><div class="k">Collections d'arcanes</div><div class="v" id="cColl">—</div><div class="s">à 200 Vosfor l'une (chez Loid)</div></div>
+    <div class="card"><div class="k">Arcanes listés</div><div class="v" id="cCount">—</div><div class="s" id="cCountSub"></div></div>
+    <div class="card"><div class="k">Favoris exclus</div><div class="v" id="cFav">—</div><div class="s" id="cFavSub">d'après AlecaFrame</div></div>
+  </div>
+
+  <div class="bar">
+    <button id="btnReload">Actualiser</button>
+    <label title="Les valeurs du wiki ne concernent que les arcanes non rangés : pour les rangés, le Vosfor est affiché « ? »"><input type="checkbox" id="fRanked" checked> afficher les arcanes rangés</label>
+    <label title="Arcanes montés sur une Warframe, une arme, l'Opérateur… (à démonter avant de les dissoudre)"><input type="checkbox" id="fEquipped"> afficher les arcanes équipés</label>
+    <input type="search" id="fSearch" placeholder="rechercher un arcane…">
+    <span id="msg"></span>
+  </div>
+
+  <table>
+    <thead><tr id="head"></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="note">
+    Valeurs en Vosfor d'après le <a href="https://wiki.warframe.com/w/Vosfor" style="color:var(--gold)">wiki Warframe</a>, pour un arcane
+    <b>non rangé</b> dissous chez Loid. Le wiki ne documente pas les arcanes rangés : vérifie en jeu avant de les dissoudre.
+    Liste en lecture seule : l'app ne dissout rien et ne modifie pas tes favoris.
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const RAR = { common: 'commun', uncommon: 'peu commun', rare: 'rare', legendary: 'légendaire' };
+const RAR_ORDER = { common: 0, uncommon: 1, rare: 2, legendary: 3 };
+const COLS = [   // firstDir : sens du 1er clic (1 = croissant, -1 = décroissant)
+  { key: 'name', label: 'Arcane', firstDir: 1, value: r => r.name.toLowerCase() },
+  { key: 'rarity', label: 'Rareté', firstDir: -1, value: r => RAR_ORDER[r.rarity] ?? -1 },
+  { key: 'rank', label: 'Rang', firstDir: 1, num: true, value: r => r.rank },
+  { key: 'count', label: 'Quantité', firstDir: -1, num: true, value: r => r.count },
+  { key: 'each', label: 'Vosfor / u.', firstDir: -1, num: true, value: r => r.vosforEach ?? -1 },
+  { key: 'total', label: 'Vosfor total', firstDir: -1, num: true, value: r => r.vosforTotal ?? -1 },
+];
+let data = null, sort = { key: 'total', dir: -1 };
+
+function visible() {
+  const q = $('fSearch').value.trim().toLowerCase();
+  return data.rows.filter(r => ($('fRanked').checked || r.rank === 0) && ($('fEquipped').checked || !r.equipped) && (!q || r.name.toLowerCase().includes(q)));
+}
+
+function render() {
+  if (!data) return;
+  const rows = visible();
+  const col = COLS.find(c => c.key === sort.key);
+  rows.sort((a, b) => { const x = col.value(a), y = col.value(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir || a.name.localeCompare(b.name); });
+
+  const head = $('head'); head.replaceChildren();
+  for (const c of COLS) {
+    const th = el('th', (c.num ? 'num ' : '') + (c.key === sort.key ? 'sorted' : ''), c.label + (c.key === sort.key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''));
+    th.title = 'Trier (re-cliquer pour inverser)';
+    th.onclick = () => { if (sort.key === c.key) sort.dir *= -1; else sort = { key: c.key, dir: c.firstDir }; render(); };
+    head.append(th);
+  }
+
+  const tb = $('rows'); tb.replaceChildren();
+  for (const r of rows) {
+    const tr = el('tr');
+    const name = el('td', null, r.name);
+    if (r.equipped) name.append(el('span', 'tag eq', 'équipé'));
+    const rar = el('td'); if (r.rarity) rar.append(el('span', `rar ${r.rarity}`, RAR[r.rarity] || r.rarity));
+    const unknown = r.vosforEach == null;
+    const why = r.rank > 0 ? 'Valeur non documentée pour un arcane rangé (le wiki ne donne que les non rangés)' : 'Arcane absent de la liste du wiki';
+    const each = el('td', `num ${unknown ? 'unknown' : 'vos'}`, unknown ? '?' : String(r.vosforEach));
+    const total = el('td', `num ${unknown ? 'unknown' : 'vos'}`, unknown ? '?' : String(r.vosforTotal));
+    if (unknown) { each.title = why; total.title = why; }
+    tr.append(name, rar, el('td', 'num', r.rank > 0 ? `${r.rank}${r.maxRank ? ` / ${r.maxRank}` : ''}` : '—'), el('td', 'num', String(r.count)), each, total);
+    tb.append(tr);
+  }
+
+  const total = rows.reduce((s, r) => s + (r.vosforTotal || 0), 0);
+  const copies = rows.reduce((s, r) => s + r.count, 0), unknownCopies = rows.filter(r => r.vosforEach == null).reduce((s, r) => s + r.count, 0);
+  $('cTotal').textContent = total.toLocaleString();
+  $('cTotalSub').textContent = unknownCopies ? `+ ${unknownCopies} exemplaire(s) à valeur inconnue (« ? »)` : 'tous les arcanes affichés ont une valeur connue';
+  $('cColl').textContent = String(Math.floor(total / 200));
+  $('cCount').textContent = String(copies);
+  $('cCountSub').textContent = `${rows.length} ligne(s) · ${data.rows.filter(r => r.equipped).length} ligne(s) équipée(s) ${$('fEquipped').checked ? 'incluse(s)' : 'masquée(s)'}`;
+}
+
+async function load() {
+  $('btnReload').disabled = true; $('msg').className = ''; $('msg').textContent = 'Lecture de l\'inventaire AlecaFrame…';
+  const res = await window.vosfor.list();
+  $('btnReload').disabled = false;
+  if (!res.ok) { $('msg').className = 'err'; $('msg').textContent = `Impossible de lire l'inventaire : ${res.error} (voir ⚙ Paramètres)`; return; }
+  data = res;
+  $('cFav').textContent = String(res.favouritesSkipped);
+  $('cFavSub').textContent = `exemplaire(s) ignoré(s) · ${res.favouritesCount} favori(s) AlecaFrame`;
+  $('msg').textContent = `Inventaire AlecaFrame du ${new Date(res.inventoryDate).toLocaleString()}` + (res.itemsError ? ` · noms warframe.market indisponibles (${res.itemsError})` : '');
+  render();
+}
+
+$('btnReload').onclick = load;
+for (const id of ['fRanked', 'fEquipped']) $(id).onchange = render;
+$('fSearch').oninput = render;
+load();
+</script>
+</body>
+</html>

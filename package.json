@@ -25,6 +25,7 @@
       "rivenBackend.js",
       "alecaframeImport.js",
       "settings.js",
+      "vosfor.js",
       "public/**/*",
       "node_modules/**/*"
     ],
