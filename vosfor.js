@@ -75,7 +75,8 @@ function readFavourites(afDir) {
  * Pur (testable). Construit la liste des arcanes NON favoris.
  *  inv : inventaire ; favourites : Set d'identifiants ; items : Map gameRef -> { name, rarity, maxRank, slug }
  *  afNames : Map gameRef -> nom (secours, cache AlecaFrame)
- * Renvoie { rows, favouritesSkipped } ; une ligne = un arcane à un rang donné (équipé ou non).
+ * Renvoie { rows, favouritesSkipped } ; une ligne = un arcane à un rang donné (équipé ou non), avec isMax
+ * (exemplaire au rang max) et maxOwned (nb d'exemplaires au rang max possédés pour cet arcane).
  */
 function listArcanes(inv, favourites, items, afNames = new Map()) {
   // identifiants présents dans les configurations (Warframes, armes, Opérateur…) = arcanes équipés
@@ -99,13 +100,24 @@ function listArcanes(inv, favourites, items, afNames = new Map()) {
     add(u.ItemType, lvl, 1, !!(id && configText.includes(id)));
   }
 
+  // Exemplaires au rang max possédés par arcane (équipés compris) : "déjà possédé au max" = au moins 1.
+  // Rang max inconnu (arcane absent de warframe.market) -> on ne peut pas savoir : considéré comme NON possédé au max.
+  const maxOwned = new Map();
+  for (const g of groups.values()) {
+    const it = items.get(g.type), max = it && it.maxRank;
+    if (max != null && g.rank >= max) maxOwned.set(g.type, (maxOwned.get(g.type) || 0) + g.count);
+  }
+
   const rows = [...groups.values()].map(g => {
     const it = items.get(g.type);
     const name = (it && it.name) || afNames.get(g.type) || g.type.split('/').pop();
     const unit = VOSFOR_LC.get(name.toLowerCase()) ?? null;
+    const maxRank = it ? it.maxRank ?? null : null;
     return {
-      type: g.type, name, gameName: (it && it.gameName) || name, rarity: it ? it.rarity : null, maxRank: it ? it.maxRank : null, slug: it ? it.slug : null,
+      type: g.type, name, gameName: (it && it.gameName) || name, rarity: it ? it.rarity : null, maxRank, slug: it ? it.slug : null,
       rank: g.rank, count: g.count, equipped: g.equipped,
+      isMax: maxRank != null && g.rank >= maxRank,            // exemplaire au rang max (à garder)
+      maxOwned: maxOwned.get(g.type) || 0,                   // nb d'exemplaires au rang max possédés pour cet arcane
       // valeur connue seulement pour les exemplaires non rangés (cf. wiki) ; null = inconnue
       vosforEach: g.rank === 0 ? unit : null,
       vosforTotal: g.rank === 0 && unit != null ? unit * g.count : null,

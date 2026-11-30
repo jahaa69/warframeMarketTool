@@ -61,6 +61,7 @@
   .loid-bar{height:4px;background:var(--bg-card)} .loid-bar div{height:100%;width:0;background:var(--vosfor);transition:width .2s}
   .loid-help{font-size:14px;color:var(--text-muted)} .loid-help kbd{font:12px 'Share Tech Mono',monospace;color:var(--gold);border:1px solid var(--border);padding:0 5px}
   .loid-actions{display:flex;gap:8px} button.stop{border-color:rgba(200,74,58,.4);color:var(--accent-red)}
+  td.empty{padding:18px 12px;color:var(--text-muted);text-align:center;white-space:normal}
   tr.loid-done td{opacity:.35;text-decoration:line-through}
   tr.loid-current td{background:rgba(111,211,196,.12)!important;color:var(--vosfor)}
   .note{font-size:13px;color:var(--text-muted)}
@@ -84,6 +85,7 @@
     <button id="btnReload">Actualiser</button>
     <label title="Les valeurs du wiki ne concernent que les arcanes non rangés : pour les rangés, le Vosfor est affiché « ? »"><input type="checkbox" id="fRanked" checked> afficher les arcanes rangés</label>
     <label title="Arcanes montés sur une Warframe, une arme, l'Opérateur… (à démonter avant de les dissoudre)"><input type="checkbox" id="fEquipped"> afficher les arcanes équipés</label>
+    <label title="Ne propose que les arcanes dont tu possèdes déjà au moins un exemplaire au rang max (équipé ou non). Les exemplaires au rang max ne sont jamais proposés : ce sont ceux que tu gardes."><input type="checkbox" id="fMaxOnly" checked> seulement si déjà au rang max</label>
     <input type="search" id="fSearch" placeholder="rechercher un arcane…">
     <span class="loid-start">
       <button id="btnLoid" class="loid" title="Met le nom de chaque arcane de la liste (ordre et filtres actuels) dans le presse-papier, un par un. Tu le colles toi-même (Ctrl+V) dans la recherche de Loid ; la touche choisie passe au suivant.">Mode Loid</button>
@@ -124,6 +126,7 @@ const COLS = [   // firstDir : sens du 1er clic (1 = croissant, -1 = décroissan
   { key: 'name', label: 'Arcane', firstDir: 1, value: r => r.name.toLowerCase() },
   { key: 'rarity', label: 'Rareté', firstDir: -1, value: r => RAR_ORDER[r.rarity] ?? -1 },
   { key: 'rank', label: 'Rang', firstDir: 1, num: true, value: r => r.rank },
+  { key: 'max', label: 'Max', firstDir: -1, num: true, value: r => r.maxOwned },
   { key: 'count', label: 'Quantité', firstDir: -1, num: true, value: r => r.count },
   { key: 'each', label: 'Vosfor / u.', firstDir: -1, num: true, value: r => r.vosforEach ?? -1 },
   { key: 'total', label: 'Vosfor total', firstDir: -1, num: true, value: r => r.vosforTotal ?? -1 },
@@ -135,7 +138,9 @@ const rowKey = r => `${r.type}|${r.rank}|${r.equipped}`;
 
 function visible() {
   const q = $('fSearch').value.trim().toLowerCase();
-  return data.rows.filter(r => ($('fRanked').checked || r.rank === 0) && ($('fEquipped').checked || !r.equipped) && (!q || r.name.toLowerCase().includes(q)));
+  // "seulement si déjà au rang max" : arcanes avec ≥ 1 exemplaire au rang max, et jamais l'exemplaire max lui-même
+  const safe = r => !$('fMaxOnly').checked || (r.maxOwned > 0 && !r.isMax);
+  return data.rows.filter(r => safe(r) && ($('fRanked').checked || r.rank === 0) && ($('fEquipped').checked || !r.equipped) && (!q || r.name.toLowerCase().includes(q)));
 }
 
 function render() {
@@ -165,7 +170,9 @@ function render() {
     const each = el('td', `num ${unknown ? 'unknown' : 'vos'}`, unknown ? '?' : String(r.vosforEach));
     const total = el('td', `num ${unknown ? 'unknown' : 'vos'}`, unknown ? '?' : String(r.vosforTotal));
     if (unknown) { each.title = why; total.title = why; }
-    tr.append(name, rar, el('td', 'num', r.rank > 0 ? `${r.rank}${r.maxRank ? ` / ${r.maxRank}` : ''}` : '—'), el('td', 'num', String(r.count)), each, total);
+    const max = el('td', `num ${r.maxOwned ? 'vos' : 'unknown'}`, r.maxOwned ? `✓ ${r.maxOwned}` : '✗');
+    max.title = r.maxOwned ? `${r.maxOwned} exemplaire(s) au rang max ${r.maxRank} possédé(s)` : `Aucun exemplaire au rang max${r.maxRank ? ` (${r.maxRank})` : ''} : à garder pour le monter`;
+    tr.append(name, rar, el('td', 'num', r.rank > 0 ? `${r.rank}${r.maxRank ? ` / ${r.maxRank}` : ''}` : '—'), max, el('td', 'num', String(r.count)), each, total);
     tb.append(tr);
   }
 
@@ -176,7 +183,15 @@ function render() {
   $('cTotalSub').textContent = unknownCopies ? `+ ${unknownCopies} exemplaire(s) à valeur inconnue (« ? »)` : 'tous les arcanes affichés ont une valeur connue';
   $('cColl').textContent = String(Math.floor(total / 200));
   $('cCount').textContent = String(copies);
-  $('cCountSub').textContent = `${rows.length} ligne(s) · ${data.rows.filter(r => r.equipped).length} ligne(s) équipée(s) ${$('fEquipped').checked ? 'incluse(s)' : 'masquée(s)'}`;
+  const protectedCopies = data.rows.filter(r => !r.equipped && !(r.maxOwned > 0 && !r.isMax)).reduce((n, r) => n + r.count, 0);
+  $('cCountSub').textContent = `${rows.length} ligne(s) · ${data.rows.filter(r => r.equipped).length} ligne(s) équipée(s) ${$('fEquipped').checked ? 'incluse(s)' : 'masquée(s)'}` +
+    ($('fMaxOnly').checked ? ` · ${protectedCopies} exemplaire(s) protégé(s) (pas encore au rang max, ou exemplaire max à garder)` : '');
+  if (!rows.length) {                                     // liste vide : expliquer pourquoi
+    const tr = el('tr'), td = el('td', 'empty', $('fMaxOnly').checked
+      ? "Rien à dissoudre sans risque : tes exemplaires en trop appartiennent à des arcanes que tu n'as pas encore montés au rang max. Décoche « seulement si déjà au rang max » pour tout voir."
+      : 'Aucun arcane ne correspond aux filtres.');
+    td.colSpan = COLS.length; tr.append(td); $('rows').append(tr);
+  }
 }
 
 async function load() {
@@ -238,7 +253,7 @@ window.vosfor.onLoid(showLoid);                                // appuis sur la 
 window.addEventListener('beforeunload', () => { window.vosfor.loidStop(); });
 
 $('btnReload').onclick = load;
-for (const id of ['fRanked', 'fEquipped']) $(id).onchange = render;
+for (const id of ['fRanked', 'fEquipped', 'fMaxOnly']) $(id).onchange = render;
 $('fSearch').oninput = render;
 load();
 </script>

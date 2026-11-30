@@ -203,3 +203,19 @@ test('Mode Loid : file d\'arcanes (suivant / précédent / fin), sans dépasser 
   assert.strictEqual(q.next().index, 2);                       // pas après la fin
   assert.ok(!LOID_KEYS.includes('Ctrl+V') && LOID_KEYS.every(k => /^F\d+$/.test(k)));   // jamais Ctrl+V ni touche de jeu
 });
+
+test("Vosfor : « déjà au rang max » = au moins 1 exemplaire au rang max ; l'exemplaire max n'est pas proposé", () => {
+  const { listArcanes } = require('../vosfor');
+  const A = '/Lotus/Upgrades/CosmeticEnhancers/Defensive/InstantShieldOnDamage';    // max 5, un exemplaire 5/5 possédé
+  const B = '/Lotus/Upgrades/CosmeticEnhancers/Offensive/Jamais';                    // max 5, meilleur rang 4
+  const inv = {
+    RawUpgrades: [{ ItemType: A, ItemCount: 2 }, { ItemType: B, ItemCount: 6 }],
+    Upgrades: [{ ItemType: A, ItemId: { $oid: 'a5' }, UpgradeFingerprint: '{"lvl":5}' }, { ItemType: B, ItemId: { $oid: 'b4' }, UpgradeFingerprint: '{"lvl":4}' }],
+  };
+  const items = new Map([[A, { name: 'Arcane Barrier', maxRank: 5 }], [B, { name: 'Jamais Max', maxRank: 5 }]]);
+  const { rows } = listArcanes(inv, new Set(), items);
+  const safe = rows.filter(r => r.maxOwned > 0 && !r.isMax);
+  assert.deepStrictEqual(safe.map(r => [r.name, r.rank, r.count]), [['Arcane Barrier', 0, 2]]);   // seuls les 2 non rangés d'A
+  assert.strictEqual(rows.find(r => r.rank === 5).isMax, true);                                   // le 5/5 est à garder
+  assert.ok(rows.filter(r => r.name === 'Jamais Max').every(r => r.maxOwned === 0));              // B protégé en entier
+});
