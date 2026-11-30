@@ -190,3 +190,16 @@ test('Vosfor : exclut favoris, équipés repérés, valeur connue seulement pour
   assert.strictEqual(r2.equipped, false);
   assert.strictEqual(r2.vosforEach, null);                               // rangé : non documenté -> inconnu
 });
+
+test('Mode Loid : file d\'arcanes (suivant / précédent / fin), sans dépasser les bornes', () => {
+  const { createLoidQueue, LOID_KEYS } = require('../vosfor');
+  const q = createLoidQueue([{ name: 'Arcane Barrier', count: 3 }, { name: 'Melee Vortex', count: 1 }]);
+  assert.deepStrictEqual([q.status().index, q.status().current.name, q.status().done], [0, 'Arcane Barrier', false]);
+  assert.strictEqual(q.prev().index, 0);                       // pas avant le début
+  assert.strictEqual(q.next().current.name, 'Melee Vortex');
+  const end = q.next();
+  assert.strictEqual(end.done, true);
+  assert.strictEqual(end.current, null);
+  assert.strictEqual(q.next().index, 2);                       // pas après la fin
+  assert.ok(!LOID_KEYS.includes('Ctrl+V') && LOID_KEYS.every(k => /^F\d+$/.test(k)));   // jamais Ctrl+V ni touche de jeu
+});

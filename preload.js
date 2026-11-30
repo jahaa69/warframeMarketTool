@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld('riven', {
 // Onglet Vosfor : lecture seule de l'inventaire et des favoris AlecaFrame
 contextBridge.exposeInMainWorld('vosfor', {
   list:        ()        => ipcRenderer.invoke('vosfor:list'),
+  // Mode Loid : la page envoie la liste, le main gère presse-papier + touche "suivant"
+  loidStart:   args      => ipcRenderer.invoke('vosfor:loidStart', args),
+  loidStep:    dir       => ipcRenderer.invoke('vosfor:loidStep', dir),
+  loidStop:    ()        => ipcRenderer.invoke('vosfor:loidStop'),
+  onLoid:      cb        => { ipcRenderer.removeAllListeners('vosfor:loid'); ipcRenderer.on('vosfor:loid', (_e, s) => cb(s)); },
 });
 
 contextBridge.exposeInMainWorld('settings', {

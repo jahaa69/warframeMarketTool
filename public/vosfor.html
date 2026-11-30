@@ -50,6 +50,19 @@
   .tag{font-size:11px;padding:1px 6px;border:1px solid;margin-left:6px}
   .tag.eq{color:var(--accent-red);border-color:rgba(200,74,58,.5)}
   #msg{font:12px 'Share Tech Mono',monospace;color:var(--text-muted)} #msg.err{color:var(--accent-red)}
+  .loid-start{display:flex;gap:8px;align-items:center;margin-left:auto}
+  select{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);padding:4px 6px;font:13px 'Share Tech Mono',monospace}
+  button.loid{border-color:rgba(111,211,196,.5);color:var(--vosfor)}
+  .loid-panel{background:var(--bg-panel);border:1px solid rgba(111,211,196,.5);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .loid-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .loid-step{font:13px 'Share Tech Mono',monospace;color:var(--text-muted)}
+  .loid-name{font-size:24px;font-weight:700;color:var(--vosfor);letter-spacing:.04em}
+  .loid-count{font:15px 'Share Tech Mono',monospace;color:var(--gold)}
+  .loid-bar{height:4px;background:var(--bg-card)} .loid-bar div{height:100%;width:0;background:var(--vosfor);transition:width .2s}
+  .loid-help{font-size:14px;color:var(--text-muted)} .loid-help kbd{font:12px 'Share Tech Mono',monospace;color:var(--gold);border:1px solid var(--border);padding:0 5px}
+  .loid-actions{display:flex;gap:8px} button.stop{border-color:rgba(200,74,58,.4);color:var(--accent-red)}
+  tr.loid-done td{opacity:.35;text-decoration:line-through}
+  tr.loid-current td{background:rgba(111,211,196,.12)!important;color:var(--vosfor)}
   .note{font-size:13px;color:var(--text-muted)}
 </style>
 </head>
@@ -72,7 +85,23 @@
     <label title="Les valeurs du wiki ne concernent que les arcanes non rangés : pour les rangés, le Vosfor est affiché « ? »"><input type="checkbox" id="fRanked" checked> afficher les arcanes rangés</label>
     <label title="Arcanes montés sur une Warframe, une arme, l'Opérateur… (à démonter avant de les dissoudre)"><input type="checkbox" id="fEquipped"> afficher les arcanes équipés</label>
     <input type="search" id="fSearch" placeholder="rechercher un arcane…">
+    <span class="loid-start">
+      <button id="btnLoid" class="loid" title="Met le nom de chaque arcane de la liste (ordre et filtres actuels) dans le presse-papier, un par un. Tu le colles toi-même (Ctrl+V) dans la recherche de Loid ; la touche choisie passe au suivant.">Mode Loid</button>
+      <label title="Touche pour passer à l'arcane suivant (Maj + touche : précédent). Elle n'est active que pendant le mode Loid.">touche
+        <select id="loidKey"><option>F6</option><option>F7</option><option selected>F8</option><option>F9</option><option>F10</option></select></label>
+    </span>
     <span id="msg"></span>
+  </div>
+
+  <div id="loidPanel" class="loid-panel" hidden>
+    <div class="loid-head">
+      <span class="loid-step" id="loidStep"></span>
+      <span class="loid-name" id="loidName"></span>
+      <span class="loid-count" id="loidCount"></span>
+    </div>
+    <div class="loid-bar"><div id="loidFill"></div></div>
+    <div class="loid-help" id="loidHelp"></div>
+    <div class="loid-actions"><button id="loidPrev">◀ Précédent</button><button id="loidNext">Suivant ▶</button><button id="loidStop" class="stop">Arrêter</button></div>
   </div>
 
   <table>
@@ -100,6 +129,9 @@ const COLS = [   // firstDir : sens du 1er clic (1 = croissant, -1 = décroissan
   { key: 'total', label: 'Vosfor total', firstDir: -1, num: true, value: r => r.vosforTotal ?? -1 },
 ];
 let data = null, sort = { key: 'total', dir: -1 };
+let shownRows = [];                      // lignes affichées, dans l'ordre (sert de liste au mode Loid)
+let loidRows = null, loidIndex = -1;     // lignes figées au lancement du mode Loid
+const rowKey = r => `${r.type}|${r.rank}|${r.equipped}`;
 
 function visible() {
   const q = $('fSearch').value.trim().toLowerCase();
@@ -111,6 +143,7 @@ function render() {
   const rows = visible();
   const col = COLS.find(c => c.key === sort.key);
   rows.sort((a, b) => { const x = col.value(a), y = col.value(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir || a.name.localeCompare(b.name); });
+  shownRows = rows;
 
   const head = $('head'); head.replaceChildren();
   for (const c of COLS) {
@@ -123,6 +156,7 @@ function render() {
   const tb = $('rows'); tb.replaceChildren();
   for (const r of rows) {
     const tr = el('tr');
+    tr.dataset.k = rowKey(r);
     const name = el('td', null, r.name);
     if (r.equipped) name.append(el('span', 'tag eq', 'équipé'));
     const rar = el('td'); if (r.rarity) rar.append(el('span', `rar ${r.rarity}`, RAR[r.rarity] || r.rarity));
@@ -135,6 +169,7 @@ function render() {
     tb.append(tr);
   }
 
+  markLoid();
   const total = rows.reduce((s, r) => s + (r.vosforTotal || 0), 0);
   const copies = rows.reduce((s, r) => s + r.count, 0), unknownCopies = rows.filter(r => r.vosforEach == null).reduce((s, r) => s + r.count, 0);
   $('cTotal').textContent = total.toLocaleString();
@@ -155,6 +190,52 @@ async function load() {
   $('msg').textContent = `Inventaire AlecaFrame du ${new Date(res.inventoryDate).toLocaleString()}` + (res.itemsError ? ` · noms warframe.market indisponibles (${res.itemsError})` : '');
   render();
 }
+
+// ---------- Mode Loid ----------
+// L'app met un nom dans le presse-papier ; TU le colles (Ctrl+V) dans la recherche de Loid et tu sélectionnes
+// l'arcane toi-même. La touche choisie (gérée par le process main) passe au suivant. Aucune touche n'est envoyée au jeu.
+function markLoid() {
+  const keys = loidRows ? loidRows.map(rowKey) : [];
+  document.querySelectorAll('#rows tr').forEach(tr => {
+    const i = keys.indexOf(tr.dataset.k);
+    tr.classList.toggle('loid-done', loidRows != null && i >= 0 && i < loidIndex);
+    tr.classList.toggle('loid-current', loidRows != null && i === loidIndex);
+  });
+}
+function showLoid(s) {
+  if (!s || !s.active || s.done) {
+    $('loidPanel').hidden = true; $('btnLoid').disabled = false;
+    if (s && (s.done || s.reason === 'terminé')) {
+      $('msg').className = ''; $('msg').textContent = 'Mode Loid terminé : tous les arcanes de la liste ont été proposés. Ton presse-papier a été restauré.';
+      loidIndex = loidRows ? loidRows.length : -1;            // tout est barré
+    } else if (s && s.reason) { $('msg').textContent = `Mode Loid ${s.reason}. Presse-papier restauré.`; loidRows = null; loidIndex = -1; }
+    markLoid(); return;
+  }
+  loidIndex = s.index;
+  $('loidPanel').hidden = false; $('btnLoid').disabled = true;
+  $('loidStep').textContent = `${s.index + 1} / ${s.total}`;
+  $('loidName').textContent = s.current.name;
+  $('loidCount').textContent = `×${s.current.count}`;
+  $('loidFill').style.width = `${Math.round(100 * s.index / s.total)}%`;
+  const key = $('loidKey').value, help = $('loidHelp'); help.replaceChildren();
+  help.append('Dans le jeu : ', el('kbd', null, 'Ctrl+V'), ' dans la recherche de Loid, sélectionne l\'arcane, puis ',
+              el('kbd', null, key), ' pour le suivant (', el('kbd', null, `Maj+${key}`), ' : précédent). Le nom est déjà dans ton presse-papier.');
+  markLoid();
+}
+$('btnLoid').onclick = async () => {
+  if (!shownRows.length) { $('msg').className = 'err'; $('msg').textContent = 'La liste affichée est vide.'; return; }
+  loidRows = shownRows.slice(); loidIndex = 0;
+  const res = await window.vosfor.loidStart({ key: $('loidKey').value,
+    entries: loidRows.map(r => ({ name: r.gameName || r.name, count: r.count })) });
+  if (!res.ok) { loidRows = null; loidIndex = -1; $('msg').className = 'err'; $('msg').textContent = res.error; return; }
+  $('msg').className = ''; $('msg').textContent = `Mode Loid lancé : ${res.total} arcane(s). Ton presse-papier sera restauré à la fin.`;
+  showLoid({ ...res, active: true });
+};
+$('loidPrev').onclick = async () => showLoid(await window.vosfor.loidStep(-1));
+$('loidNext').onclick = async () => showLoid(await window.vosfor.loidStep(1));
+$('loidStop').onclick = async () => showLoid(await window.vosfor.loidStop());
+window.vosfor.onLoid(showLoid);                                // appuis sur la touche, gérés par le main
+window.addEventListener('beforeunload', () => { window.vosfor.loidStop(); });
 
 $('btnReload').onclick = load;
 for (const id of ['fRanked', 'fEquipped']) $(id).onchange = render;

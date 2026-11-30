@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Notification } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Notification, globalShortcut, clipboard } = require("electron");
 const path = require("path");
 const express = require("express");
 const fetch = require("node-fetch");
@@ -195,7 +195,8 @@ app.whenReady().then(async () => {
     catch (err) { return { ok: false, error: err.message }; }
   });
   // Onglet Vosfor : arcanes non favoris d'AlecaFrame (lecture seule)
-  registerVosforIpc({ ipcMain });
+  // + mode Loid : nom d'arcane dans le presse-papier, touche F6–F10 pour passer au suivant (aucune entrée envoyée au jeu)
+  registerVosforIpc({ ipcMain, globalShortcut, clipboard, Notification, getWindow: () => mainWindow, app });
 
   ipcMain.handle('settings:diagnostics', () => diagnostics({
     jsonPath: process.env.RIVENS_JSON || path.join(dataDir, 'rivens.json'),

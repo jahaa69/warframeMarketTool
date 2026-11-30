@@ -104,7 +104,7 @@ function listArcanes(inv, favourites, items, afNames = new Map()) {
     const name = (it && it.name) || afNames.get(g.type) || g.type.split('/').pop();
     const unit = VOSFOR_LC.get(name.toLowerCase()) ?? null;
     return {
-      type: g.type, name, rarity: it ? it.rarity : null, maxRank: it ? it.maxRank : null, slug: it ? it.slug : null,
+      type: g.type, name, gameName: (it && it.gameName) || name, rarity: it ? it.rarity : null, maxRank: it ? it.maxRank : null, slug: it ? it.slug : null,
       rank: g.rank, count: g.count, equipped: g.equipped,
       // valeur connue seulement pour les exemplaires non rangés (cf. wiki) ; null = inconnue
       vosforEach: g.rank === 0 ? unit : null,
@@ -115,19 +115,41 @@ function listArcanes(inv, favourites, items, afNames = new Map()) {
   return { rows, favouritesSkipped };
 }
 
-function registerVosforIpc({ ipcMain }) {
+/**
+ * Pur (testable). File du "mode Loid" : l'app met le nom d'un arcane dans le presse-papier, le joueur le colle
+ * LUI-MÊME (Ctrl+V) dans la recherche de Loid, puis appuie sur la touche "suivant". Rien n'est envoyé au jeu.
+ */
+function createLoidQueue(entries) {
+  let i = 0;
+  const status = () => ({ active: true, index: i, total: entries.length, current: entries[i] || null, done: i >= entries.length });
+  return {
+    status,
+    next() { if (i < entries.length) i++; return status(); },
+    prev() { if (i > 0) i--; return status(); },
+  };
+}
+const LOID_KEYS = ['F6', 'F7', 'F8', 'F9', 'F10'];
+
+function registerVosforIpc({ ipcMain, globalShortcut, clipboard, Notification, getWindow, app }) {
   const imp = require('./alecaframeImport');
+  const local = () => process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local');
+  const afDirOf = () => process.env.ALECAFRAME_DIR || path.join(local(), 'AlecaFrame');
+  // langue du jeu mémorisée par AlecaFrame (les noms collés doivent correspondre à la recherche en jeu)
+  const gameLang = () => { try { return fs.readFileSync(path.join(afDirOf(), 'lastLang.tmp'), 'utf8').trim().toLowerCase() || 'en'; } catch { return 'en'; } };
+
   let itemsCache = null;
   async function wfmArcanes() {
-    if (itemsCache && Date.now() - itemsCache.at < 24 * 3600 * 1000) return itemsCache.map;
-    const r = await fetch('https://api.warframe.market/v2/items', { headers: { 'User-Agent': 'WarframeMarketTool/1.0', Language: 'en' } });
+    const lang = gameLang();
+    if (itemsCache && itemsCache.lang === lang && Date.now() - itemsCache.at < 24 * 3600 * 1000) return itemsCache.map;
+    const r = await fetch('https://api.warframe.market/v2/items', { headers: { 'User-Agent': 'WarframeMarketTool/1.0', Language: lang } });
     if (!r.ok) throw new Error(`liste des objets warframe.market : HTTP ${r.status}`);
     const map = new Map();
     for (const x of (await r.json()).data) {
       if (!x.gameRef || !(x.tags || []).includes('arcane_enhancement')) continue;
-      map.set(x.gameRef, { name: x.i18n.en.name, rarity: RARITIES.find(t => x.tags.includes(t)) || null, maxRank: x.maxRank ?? null, slug: x.slug });
+      map.set(x.gameRef, { name: x.i18n.en.name, gameName: (x.i18n[lang] && x.i18n[lang].name) || x.i18n.en.name,
+                           rarity: RARITIES.find(t => x.tags.includes(t)) || null, maxRank: x.maxRank ?? null, slug: x.slug });
     }
-    itemsCache = { at: Date.now(), map };
+    itemsCache = { at: Date.now(), lang, map };
     return map;
   }
   function afNames(afDir) {
@@ -139,16 +161,71 @@ function registerVosforIpc({ ipcMain }) {
 
   ipcMain.handle('vosfor:list', async () => {
     try {
-      const local = process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local');
-      const afDir = process.env.ALECAFRAME_DIR || path.join(local, 'AlecaFrame');
+      const afDir = afDirOf();
       const { inv, mtime } = await imp.readInventory();
       let items = new Map(), itemsError = null;
       try { items = await wfmArcanes(); } catch (e) { itemsError = e.message; }
       const favs = readFavourites(afDir);
       const res = listArcanes(inv, favs, items, afNames(afDir));
-      return { ok: true, ...res, favouritesCount: favs.size, inventoryDate: mtime, itemsError };
+      return { ok: true, ...res, favouritesCount: favs.size, inventoryDate: mtime, itemsError, gameLang: gameLang() };
     } catch (e) { return { ok: false, error: e.message }; }
   });
+
+  // ---------- Mode Loid : presse-papier + touche "suivant" (le joueur colle et sélectionne lui-même) ----------
+  let loid = null;        // { queue, key, savedClipboard, note }
+  const send = s => { const w = getWindow && getWindow(); if (w && !w.isDestroyed()) w.webContents.send('vosfor:loid', s); };
+  function showStep(s) {
+    if (s.current) clipboard.writeText(s.current.name);
+    send(s);
+    if (!Notification || !Notification.isSupported()) return;
+    if (loid.note) loid.note.close();                                     // une seule notification à l'écran
+    loid.note = new Notification({ silent: true,
+      title: s.done ? 'Mode Loid terminé' : `Loid ${s.index + 1}/${s.total} : ${s.current.name}`,
+      body: s.done ? 'Tous les arcanes de la liste ont été proposés. Ton presse-papier a été restauré.'
+                   : `×${s.current.count} – Ctrl+V dans la recherche de Loid, puis ${loid.key} pour le suivant (Maj+${loid.key} : précédent).` });
+    loid.note.show();
+  }
+  function stopLoid(reason = 'arrêté') {
+    if (!loid) return { active: false };
+    globalShortcut.unregister(loid.key); globalShortcut.unregister(`Shift+${loid.key}`);
+    if (loid.savedClipboard != null) clipboard.writeText(loid.savedClipboard);   // on rend le presse-papier
+    if (loid.note && reason !== 'terminé') loid.note.close();
+    loid = null;
+    const s = { active: false, reason };
+    send(s);
+    return s;
+  }
+  ipcMain.handle('vosfor:loidStart', (_e, { entries, key = 'F8' } = {}) => {
+    if (!LOID_KEYS.includes(key)) return { ok: false, error: `Touche non autorisée : ${key}` };
+    const list = (Array.isArray(entries) ? entries : [])
+      .filter(x => x && typeof x.name === 'string' && x.name.trim() && x.name.length < 120)
+      .map(x => ({ name: x.name.trim(), count: Number(x.count) || 1 }));
+    if (!list.length) return { ok: false, error: 'Aucun arcane dans la liste.' };
+    if (loid) stopLoid('remplacé');
+    const queue = createLoidQueue(list);
+    const okNext = globalShortcut.register(key, () => {
+      if (!loid) return;
+      const s = loid.queue.next();
+      if (s.done) { showStep(s); stopLoid('terminé'); } else showStep(s);
+    });
+    const okPrev = okNext && globalShortcut.register(`Shift+${key}`, () => { if (loid) showStep(loid.queue.prev()); });
+    if (!okNext || !okPrev) {
+      globalShortcut.unregister(key);
+      return { ok: false, error: `La touche ${key} est déjà utilisée par un autre programme : choisis-en une autre.` };
+    }
+    loid = { queue, key, savedClipboard: clipboard.readText(), note: null };
+    const s = queue.status();
+    showStep(s);
+    return { ok: true, ...s, key };
+  });
+  ipcMain.handle('vosfor:loidStep', (_e, dir) => {             // boutons Précédent / Suivant de la page
+    if (!loid) return { active: false };
+    const s = dir < 0 ? loid.queue.prev() : loid.queue.next();
+    if (s.done) { showStep(s); stopLoid('terminé'); return { ...s, active: false }; }
+    showStep(s); return s;
+  });
+  ipcMain.handle('vosfor:loidStop', () => stopLoid('arrêté'));
+  if (app) app.on('will-quit', () => { if (loid) stopLoid('fermeture'); });
 }
 
-module.exports = { VOSFOR, listArcanes, readFavourites, registerVosforIpc, isArcane };
+module.exports = { VOSFOR, LOID_KEYS, listArcanes, readFavourites, createLoidQueue, registerVosforIpc, isArcane };
