@@ -28,9 +28,32 @@ const WF_HEADERS = {
   "Language": "en",
 };
 
+// File d'attente unique pour les appels de la page principale à warframe.market.
+// Règles de l'API (github.com/42bytes-team/wfm-docs, docs/rules) : 3 requêtes/s maximum en général.
+// La page envoie ses requêtes par paquets ; ici elles partent une par une, ≥ 400 ms d'écart (< 3/s),
+// avec 2 nouvelles tentatives espacées (5 s puis 10 s) si le serveur répond 429.
+const WFM_MIN_GAP_MS = 400;
+let wfmQueue = Promise.resolve();
+let wfmLastCall = 0;
+function wfmFetch(url) {
+  const run = async () => {
+    for (let attempt = 0; ; attempt++) {
+      const wait = WFM_MIN_GAP_MS - (Date.now() - wfmLastCall);
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      wfmLastCall = Date.now();
+      const response = await fetch(url, { headers: WF_HEADERS });
+      if (response.status !== 429 || attempt >= 2) return response;
+      await new Promise(r => setTimeout(r, 5000 * (attempt + 1)));
+    }
+  };
+  const p = wfmQueue.then(run, run);
+  wfmQueue = p.catch(() => {});        // une erreur ne bloque pas la file
+  return p;
+}
+
 server.get("/api/items", async (req, res) => {
   try {
-    const response = await fetch("https://api.warframe.market/v2/items", { headers: WF_HEADERS });
+    const response = await wfmFetch("https://api.warframe.market/v2/items");
     if (!response.ok) {
       const body = await response.text();
       throw new Error(`Warframe Market API returned ${response.status}: ${body}`);
@@ -46,10 +69,7 @@ server.get("/api/items", async (req, res) => {
 server.get("/api/orders/:slug", async (req, res) => {
   const { slug } = req.params;
   try {
-    const response = await fetch(
-      `https://api.warframe.market/v2/orders/item/${slug}`,
-      { headers: WF_HEADERS }
-    );
+    const response = await wfmFetch(`https://api.warframe.market/v2/orders/item/${encodeURIComponent(slug)}`);
     if (!response.ok) {
       const body = await response.text();
       throw new Error(`Warframe Market API returned ${response.status}: ${body}`);
@@ -70,10 +90,7 @@ server.get("/api/statistics/:slug", async (req, res) => {
   const hit = statsCache.get(slug);
   if (hit && Date.now() - hit.at < 6 * 3600 * 1000) return res.json(hit.body);
   try {
-    const response = await fetch(
-      `https://api.warframe.market/v1/items/${encodeURIComponent(slug)}/statistics`,
-      { headers: WF_HEADERS }
-    );
+    const response = await wfmFetch(`https://api.warframe.market/v1/items/${encodeURIComponent(slug)}/statistics`);
     if (!response.ok) throw new Error(`Warframe Market API returned ${response.status}`);
     const rows = ((await response.json()).payload.statistics_closed || {})["90days"] || [];
     const ranks = rows.map(r => r.mod_rank).filter(r => r != null);

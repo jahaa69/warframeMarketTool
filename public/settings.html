@@ -157,7 +157,7 @@
       <label class="check"><input type="checkbox" id="AUTO_DAILY"> Relevé automatique des prix de mes rivens une fois par jour
         <span class="help" tabindex="0">?<span class="bubble">
           Au démarrage puis toutes les 6 h, si le dernier relevé date de plus de 20 h, l'app relève le prix de chacun de
-          tes rivens (environ une recherche warframe.market par riven). Les courbes se remplissent toutes seules.
+          tes rivens (une recherche warframe.market toutes les 4,5 s, pour respecter leur limite). Les courbes se remplissent toutes seules.
         </span></span>
       </label>
       <label class="check"><input type="checkbox" id="NOTIFY"> Notifications Windows
@@ -228,7 +228,7 @@ document.querySelectorAll('[data-save]').forEach(b => { b.onclick = () => save({
 for (const k of ['AUTO_DAILY', 'NOTIFY']) $(k).onchange = () => save({ [k]: $(k).checked ? '1' : '0' }, 'Enregistré.');
 $('btnDiag').onclick = runDiag;
 $('btnDaily').onclick = async () => {
-  $('btnDaily').disabled = true; $('dailyState').textContent = 'Relevé en cours (≈ 2 s par riven)…';
+  $('btnDaily').disabled = true; $('dailyState').textContent = 'Relevé en cours (≈ 5 s par riven : limite de warframe.market)…';
   const r = await window.riven.daily();
   msg(r.text, r.ok ? 'ok' : 'err'); $('btnDaily').disabled = false; showDaily();
 };

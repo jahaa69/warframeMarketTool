@@ -49,9 +49,11 @@ const sleep = ms => new Promise(res => setTimeout(res, ms));
 
 // ---------- prix (sans OCR ni souris : warframe.market + statistiques hebdomadaires de DE) ----------
 const ONLINE = ['ingame', 'online'];
-// warframe.market applique un QUOTA sur /auctions/search : ~20 recherches, puis HTTP 429 pendant plusieurs minutes
-// (mesuré le 2026-11-26, même en espaçant les requêtes). D'où : 1 seule recherche par riven + cache de 30 min.
-const WFM_GAP_MS = 1500;
+// Règles de l'API warframe.market (github.com/42bytes-team/wfm-docs, docs/rules, lues le 2026-11-30) :
+// "Contract search endpoints are expected to be limited to roughly 10 to 20 requests per minute."
+// -> 1 recherche toutes les 4,5 s (≈ 13/min, sous la limite basse), 1 seule recherche par riven, cache de 30 min.
+// (Constat du 2026-11-26 : ~20 recherches rapprochées déclenchaient un HTTP 429 de plusieurs minutes.)
+const WFM_GAP_MS = 4500;
 const WFM_CACHE_MS = 30 * 60 * 1000;
 let lastWfmCall = 0;
 const searchCache = new Map();                          // requête -> { at, auctions } (mémoire du process main)

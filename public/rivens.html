@@ -171,7 +171,7 @@ $('btnPrices').onclick = async () => {
   await reload();      // repart du fichier à jour (ex. juste après un import)
   // Prix sans OCR ni souris : annonces warframe.market + statistiques d'échanges publiées par DE (rivenBackend.js)
   for (let i = 0; i < rivens.length; i++) {
-    msg(`Prix ${i + 1}/${rivens.length} : ${rivens[i].weapon}… (≈ 2 s par riven)`);
+    msg(`Prix ${i + 1}/${rivens.length} : ${rivens[i].weapon}… (≈ 5 s par riven : limite de warframe.market)`);
     const p = await window.riven.price(rivens[i]);
     if (!p.ok) {                                   // une arme en erreur n'arrête pas les autres, sauf limite atteinte
       log(`[Prix] ${rivens[i].weapon} : ${p.error}`);
