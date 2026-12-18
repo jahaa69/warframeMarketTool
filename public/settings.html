@@ -60,6 +60,9 @@
   #summary{font-weight:600;padding:6px 10px;border-left:3px solid var(--text-dim)}
   #summary.ok{color:var(--success);border-color:var(--success)} #summary.warn{color:var(--gold);border-color:var(--gold)} #summary.error{color:var(--accent-red);border-color:var(--accent-red)}
   #msg{font:12px 'Share Tech Mono',monospace;color:var(--text-muted);min-height:16px}
+  .upd-state{font-weight:600} .upd-state.new{color:var(--success)} .upd-state.err{color:var(--accent-red)}
+  .upd-notes{margin:0;max-height:180px;overflow:auto;white-space:pre-wrap;font:13px/1.45 'Rajdhani',sans-serif;color:var(--text-muted);background:var(--bg-card);border:1px solid var(--border);padding:8px 10px}
+  .upd-bar{height:4px;background:var(--bg-card)} .upd-bar div{height:100%;width:0;background:var(--gold);transition:width .2s}
   #msg.err{color:var(--accent-red)} #msg.ok{color:var(--success)}
 </style>
 </head>
@@ -67,7 +70,7 @@
 <header class="header">
   <div class="logo-mark"></div>
   <h1>Paramètres <span>// Warframe Market Tool</span></h1>
-  <div class="header-right"><a class="btn" href="index.html">← Marché</a><a class="btn" href="rivens.html">Rivens</a><a class="btn" href="vosfor.html">Vosfor</a></div>
+  <div class="header-right"><a class="btn" href="index.html">← Marché</a><a class="btn" href="rivens.html">Rivens</a><a class="btn" href="vosfor.html">Vosfor</a><a class="btn" href="dps.html">DPS</a></div>
 </header>
 <main class="main">
 
@@ -171,6 +174,29 @@
     </div>
   </div>
 
+  <div class="panel">
+    <div class="panel-header"><div class="marker"></div><span class="panel-label">Mise à jour</span></div>
+    <div class="panel-body">
+      <div id="updState" class="upd-state">Vérification…</div>
+      <pre id="updNotes" class="upd-notes" hidden></pre>
+      <div class="upd-bar" id="updBar" hidden><div></div></div>
+      <div class="row-actions">
+        <button id="updCheck">Vérifier</button>
+        <button id="updDownload" class="primary" hidden>Télécharger</button>
+        <button id="updInstall" class="primary" hidden>Installer et redémarrer</button>
+        <button id="updShow" hidden>Ouvrir le dossier</button>
+        <a class="btn" id="updPage" hidden>Page de la release</a>
+        <span class="help" tabindex="0">?<span class="bubble">
+          L'app regarde la dernière version publiée sur <b>GitHub</b> (github.com/jahaa69/warframeMarketTool).
+          L'installateur est téléchargé dans ton dossier <b>Téléchargements</b>, puis sa taille et son empreinte <b>SHA-256</b>
+          sont comparées à celles publiées par GitHub : un fichier modifié est rejeté.
+          « Installer » ferme l'app et lance l'installateur ; tes réglages et tes rivens sont conservés.
+          <span class="warn">L'installateur n'est pas signé : Windows SmartScreen peut afficher « Windows a protégé votre ordinateur ». Clique sur « Informations complémentaires » puis « Exécuter quand même ».</span>
+        </span></span>
+      </div>
+    </div>
+  </div>
+
   <div id="msg"></div>
   <div class="hint" id="envFile" style="margin:0"></div>
 </main>
@@ -233,7 +259,40 @@ $('btnDaily').onclick = async () => {
   msg(r.text, r.ok ? 'ok' : 'err'); $('btnDaily').disabled = false; showDaily();
 };
 
-(async () => { showSettings(await window.settings.get()); runDiag(); showDaily(); })();
+// ---- Mise à jour (GitHub releases) ----
+const updShow = (id, on) => { $(id).hidden = !on; };
+const mb = n => (n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo';
+async function checkUpdate() {
+  $('updCheck').disabled = true;
+  $('updState').className = 'upd-state'; $('updState').textContent = 'Vérification…';
+  const r = await window.updates.check();
+  $('updCheck').disabled = false;
+  for (const id of ['updNotes', 'updDownload', 'updInstall', 'updShow', 'updPage', 'updBar']) updShow(id, false);
+  if (!r.ok) { $('updState').className = 'upd-state err'; $('updState').textContent = `Version ${r.current} – vérification impossible : ${r.error}`; return; }
+  if (r.page) { $('updPage').href = r.page; updShow('updPage', true); }
+  if (!r.newer) { $('updState').textContent = `Tu as la dernière version (${r.current}) ✓`; return; }
+  $('updState').className = 'upd-state new';
+  $('updState').textContent = `Nouvelle version ${r.latest} disponible (tu as la ${r.current})` + (r.publishedAt ? ` – publiée le ${new Date(r.publishedAt).toLocaleDateString()}` : '');
+  if (r.notes) { $('updNotes').textContent = r.notes; updShow('updNotes', true); }
+  if (!r.asset) { $('updState').textContent += ". Pas d'installateur Windows dans cette release : passe par la page."; return; }
+  $('updDownload').textContent = `Télécharger (${mb(r.asset.size)})`;
+  updShow('updDownload', !r.downloaded); updShow('updInstall', r.downloaded); updShow('updShow', r.downloaded);
+}
+window.updates.onProgress(p => { $('updBar').firstElementChild.style.width = (p.total ? 100 * p.got / p.total : 0) + '%'; $('updState').textContent = `Téléchargement… ${mb(p.got)} / ${mb(p.total || 0)}`; });
+$('updCheck').onclick = checkUpdate;
+$('updDownload').onclick = async () => {
+  $('updDownload').disabled = true; updShow('updBar', true);
+  const r = await window.updates.download();
+  $('updDownload').disabled = false;
+  if (!r.ok) { $('updState').className = 'upd-state err'; $('updState').textContent = `Échec du téléchargement : ${r.error}`; return; }
+  $('updState').className = 'upd-state new';
+  $('updState').textContent = `Téléchargé ${r.verified ? 'et vérifié (SHA-256) ' : ''}: ${r.file}`;
+  updShow('updDownload', false); updShow('updInstall', true); updShow('updShow', true);
+};
+$('updInstall').onclick = async () => { const r = await window.updates.install(); if (!r.ok && !r.cancelled) msg(`Erreur : ${r.error}`, 'err'); };
+$('updShow').onclick = () => window.updates.showFile();
+
+(async () => { showSettings(await window.settings.get()); runDiag(); showDaily(); checkUpdate(); })();
 </script>
 </body>
 </html>

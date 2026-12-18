@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, Notification, globalShortcut, clipboard } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Notification, globalShortcut, clipboard, desktopCapturer, session, shell, screen } = require("electron");
+const { spawn } = require("child_process");
 const path = require("path");
 const express = require("express");
 const fetch = require("node-fetch");
@@ -6,6 +7,8 @@ const { saveMarketData, saveHistoricalPrices, getHistoricalPrices, getMarketData
 const { registerRivenIpc, barometer } = require('./rivenBackend.js');
 const { createSettings, diagnostics } = require('./settings.js');
 const { registerVosforIpc } = require('./vosfor.js');
+const { registerDpsIpc } = require('./dpsMeter.js');
+const { registerUpdateIpc } = require('./updater.js');
 
 let mainWindow = null;
 
@@ -136,6 +139,12 @@ function createWindow() {
   mainWindow = win;
   win.on("closed", () => { if (mainWindow === win) mainWindow = null; });
 
+  // Liens externes (page de release GitHub, wiki…) : ouverts dans le navigateur, jamais dans la fenêtre de l'app
+  const isLocal = url => url.startsWith(`http://${HOST}:${PORT}/`) || url === `http://${HOST}:${PORT}`;
+  const openOutside = url => { if (/^https:\/\//i.test(url)) shell.openExternal(url); };
+  win.webContents.on("will-navigate", (event, url) => { if (!isLocal(url)) { event.preventDefault(); openOutside(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: "deny" }; });
+
   // Charger l'app depuis le serveur Express local
   win.loadURL(`http://${HOST}:${PORT}`);
 
@@ -197,6 +206,12 @@ app.whenReady().then(async () => {
   // Onglet Vosfor : arcanes non favoris d'AlecaFrame (lecture seule)
   // + mode Loid : nom d'arcane dans le presse-papier, touche F6–F10 pour passer au suivant (aucune entrée envoyée au jeu)
   registerVosforIpc({ ipcMain, globalShortcut, clipboard, Notification, getWindow: () => mainWindow, app });
+
+  // Page DPS : capture d'écran + OCR Windows des chiffres de dégâts (lecture seule, rien n'est envoyé au jeu)
+  registerDpsIpc({ ipcMain, desktopCapturer, session, screen, BrowserWindow, spawn, app, getWindow: () => mainWindow,
+                   getBaseUrl: () => `http://${HOST}:${PORT}`, overlayPreload: path.join(__dirname, "overlayPreload.js") });
+  // Paramètres › Mise à jour : dernière release GitHub, téléchargement vérifié (SHA-256), installation après confirmation
+  registerUpdateIpc({ ipcMain, app, dialog, shell, spawn, fetch, getWindow: () => mainWindow });
 
   ipcMain.handle('settings:diagnostics', () => diagnostics({
     jsonPath: process.env.RIVENS_JSON || path.join(dataDir, 'rivens.json'),

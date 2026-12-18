@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'">
+<title>DPS overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  /* fond transparent : seul le texte (avec un contour sombre) apparaît au-dessus du jeu */
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none}
+  body{display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;padding:6px 10px;box-sizing:border-box;
+       font-family:'Rajdhani',sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,1px 1px 2px #000}
+  .k{font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#c8a84b}
+  .v{font:44px/1 'Share Tech Mono',monospace;color:#ff8a3d}
+  .idle .v{color:#9aa4ae}
+  .s{font:13px 'Share Tech Mono',monospace;color:#e8dfc8}
+  body.left{align-items:flex-start}
+</style>
+</head>
+<body class="idle">
+  <div class="k">DPS</div>
+  <div class="v" id="v">—</div>
+  <div class="s" id="s">en attente…</div>
+<script>
+const fmt = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M'
+               : n >= 1e4 ? (n / 1e3).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' k'
+               : Math.round(n).toLocaleString('fr-FR');
+window.overlay.onStats(s => {
+  if (s.stopped) { document.body.className = 'idle'; document.getElementById('v').textContent = '—'; document.getElementById('s').textContent = 'lecture arrêtée'; return; }
+  document.body.className = s.inCombat ? '' : 'idle';
+  document.getElementById('v').textContent = fmt(s.dps || 0);
+  const f = s.fight;
+  document.getElementById('s').textContent = f ? `moy. ${fmt(f.avgDps)} · ${fmt(f.total)} · ${f.seconds.toLocaleString('fr-FR')} s` : 'en attente de dégâts…';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- CSP : scripts inline uniquement, polices Google Fonts ; la capture d'écran arrive en MediaStream (pas de réseau) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; media-src mediastream: blob:; img-src data: blob:">
+<title>DPS – Warframe Market Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --gold:#c8a84b;--gold-dim:#8a6f2e;--gold-glow:rgba(200,168,75,.15);
+    --bg-void:#080a0c;--bg-panel:#0d1117;--bg-card:#111820;--bg-row:#0f151d;
+    --border:rgba(200,168,75,.2);--border-bright:rgba(200,168,75,.5);
+    --text-primary:#e8dfc8;--text-muted:#7a8a9a;--text-dim:#3a4a5a;
+    --accent-blue:#3a8fc8;--accent-red:#c84a3a;--success:#4ac88a;--dps:#ff8a3d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:500 15px 'Rajdhani',sans-serif;background:var(--bg-void);color:var(--text-primary)}
+  .header{display:flex;align-items:center;gap:16px;padding:22px 32px 18px;border-bottom:1px solid var(--border);position:relative}
+  .header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+  .logo-mark{width:32px;height:32px;border:1.5px solid var(--gold);transform:rotate(45deg);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .logo-mark::after{content:'';width:14px;height:14px;background:var(--gold)}
+  h1{font-size:20px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:0}
+  h1 span{color:var(--text-muted);font-weight:400}
+  .header-right{margin-left:auto;display:flex;gap:8px}
+  .main{padding:20px 32px;display:flex;flex-direction:column;gap:14px}
+  a.btn,button{font:600 13px 'Rajdhani',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:6px 16px;cursor:pointer;
+    border:1px solid var(--border);background:transparent;color:var(--text-primary);text-decoration:none;display:inline-block;
+    transition:all .12s ease;clip-path:polygon(6px 0%,100% 0%,calc(100% - 6px) 100%,0% 100%)}
+  a.btn:hover,button:hover:not(:disabled){border-color:var(--gold);color:var(--gold);background:var(--gold-glow)}
+  button:disabled{opacity:.4;cursor:default}
+  button.go{border-color:rgba(255,138,61,.5);color:var(--dps)} button.stop{border-color:rgba(200,74,58,.4);color:var(--accent-red)}
+  .bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:var(--bg-panel);border:1px solid var(--border)}
+  .bar label{color:var(--text-muted);font-weight:600;display:flex;align-items:center;gap:6px}
+  select,input[type=number]{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);padding:4px 6px;font:13px 'Share Tech Mono',monospace}
+  input[type=number]{width:62px} select{max-width:320px}
+  input[type=range]{width:110px;accent-color:var(--gold)}
+  .cards{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:12px}
+  .card{background:var(--bg-panel);border:1px solid var(--border);padding:12px 14px}
+  .card .k{font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--text-muted)}
+  .card .v{font:26px 'Share Tech Mono',monospace;color:var(--gold);margin-top:4px}
+  .card .s{font-size:13px;color:var(--text-muted)}
+  .card.big .v{font-size:56px;color:var(--dps);line-height:1.1}
+  .card.big.idle .v{color:var(--text-dim)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .panel{background:var(--bg-panel);border:1px solid var(--border)}
+  .panel-header{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border)}
+  .marker{width:3px;height:13px;background:var(--gold)}
+  .panel-label{font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--text-muted)}
+  .panel-body{padding:10px 14px}
+  canvas{display:block;width:100%}
+  #chart{height:170px} #preview{background:#fff;max-height:260px;object-fit:contain}
+  #log{font:13px 'Share Tech Mono',monospace;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:4px 10px;min-height:20px}
+  #log span{color:var(--dps)}
+  .capturing{font:13px 'Share Tech Mono',monospace;color:var(--success)}
+  #msg{font:12px 'Share Tech Mono',monospace;color:var(--text-muted);min-height:16px} #msg.err{color:var(--accent-red)} #msg.ok{color:var(--success)}
+  .note{font-size:13px;color:var(--text-muted);line-height:1.5} .note b{color:var(--gold)}
+  /* Mode compact : juste les chiffres, pour une petite fenêtre au-dessus du jeu */
+  body.compact .header,body.compact .bar.cfg,body.compact .grid2,body.compact .note,body.compact #msg{display:none}
+  body.compact .main{padding:8px;gap:8px}
+  body.compact .cards{grid-template-columns:1fr 1fr}
+  body.compact .card.big{grid-column:1 / 3}
+  .compact-bar{display:none} body.compact .compact-bar{display:flex;gap:8px}
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="logo-mark"></div>
+  <h1>DPS <span>// lecture des dégâts à l'écran</span></h1>
+  <div class="header-right"><a class="btn" href="index.html">← Marché</a><a class="btn" href="rivens.html">Rivens</a><a class="btn" href="vosfor.html">Vosfor</a><a class="btn" href="settings.html" title="Paramètres et diagnostic">⚙ Paramètres</a></div>
+</header>
+<main class="main">
+  <div class="bar">
+    <label>Source <select id="source"></select></label>
+    <button id="refresh" title="Actualiser la liste des écrans et fenêtres">↻</button>
+    <button id="start" class="go">▶ Démarrer</button>
+    <button id="stop" class="stop" disabled>■ Arrêter</button>
+    <button id="reset">Remettre à zéro</button>
+    <label title="Petit affichage transparent du DPS par-dessus le jeu ; les clics passent au travers. Il n'est jamais lu par la capture.">
+      <input type="checkbox" id="overlay"> Overlay sur le jeu
+      <select id="corner"><option value="top-right">en haut à droite</option><option value="top-left">en haut à gauche</option>
+        <option value="bottom-right">en bas à droite</option><option value="bottom-left">en bas à gauche</option></select></label>
+    <label><input type="checkbox" id="onTop"> App au premier plan</label>
+    <label><input type="checkbox" id="compact"> Mode compact</label>
+  </div>
+  <div id="capturing" class="capturing" hidden></div>
+  <div class="bar cfg">
+    <label title="Zone lue, en % de l'image : autour du réticule, là où apparaissent les chiffres. Évite l'interface (munitions, vie, minicarte, compagnon en bas à gauche…)">Zone
+      G <input type="number" id="zL" min="0" max="90" step="1">
+      H <input type="number" id="zT" min="0" max="90" step="1">
+      L <input type="number" id="zW" min="10" max="100" step="1">
+      Ht <input type="number" id="zH" min="10" max="100" step="1"> %</label>
+    <label title="Ne garde que les pixels plus clairs que ce seuil (les chiffres de dégâts sont clairs et contourés de noir)"><input type="checkbox" id="filter"> Filtre clair <input type="range" id="thr" min="120" max="250"> <span id="thrV"></span></label>
+    <label>Lectures/s <select id="fps"><option>2</option><option>3</option><option>4</option><option>6</option></select></label>
+  </div>
+
+  <div class="compact-bar"><a class="btn" href="index.html">← Marché</a><button id="leaveCompact">Quitter le mode compact</button></div>
+
+  <div class="cards">
+    <div class="card big idle" id="cardDps"><div class="k">DPS en direct</div><div class="v" id="vDps">0</div><div class="s" id="sDps">5 dernières secondes</div></div>
+    <div class="card"><div class="k" id="kFight">Combat</div><div class="v" id="vAvg">—</div><div class="s" id="sAvg">DPS moyen</div></div>
+    <div class="card"><div class="k">Pic</div><div class="v" id="vPeak">—</div><div class="s" id="sPeak">meilleur DPS sur 5 s</div></div>
+    <div class="card"><div class="k">Session</div><div class="v" id="vTotal">—</div><div class="s" id="sTotal">dégâts lus</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="panel-header"><div class="marker"></div><span class="panel-label">DPS – 60 dernières secondes</span></div>
+      <div class="panel-body"><canvas id="chart"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-header"><div class="marker"></div><span class="panel-label">Ce que lit l'OCR</span></div>
+      <div class="panel-body"><canvas id="preview"></canvas></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-header"><div class="marker"></div><span class="panel-label">Derniers coups comptés</span></div>
+    <div class="panel-body"><div id="log"></div></div>
+  </div>
+
+  <div id="msg"></div>
+  <div class="note">
+    <b>Avant de commencer :</b> active les <b>chiffres de dégâts</b> dans les options du jeu (Interface) et mets Warframe en
+    <b>fenêtré sans bordure</b> ou en fenêtré (le plein écran exclusif peut donner une capture noire, et l'overlay ne s'y affiche pas).
+    <b>Source « Automatique »</b> : l'app cherche la fenêtre de Warframe et capture l'écran où elle se trouve (pratique avec plusieurs écrans).
+    La fenêtre de l'app et l'overlay ne sont jamais capturés.
+    Règle la <b>zone</b> autour du réticule : les chiffres de l'interface (munitions, vie, minuteur) seraient comptés sinon.
+    Dans l'aperçu, un cadre <b style="color:var(--dps)">orange</b> = coup compté, <b style="color:#6c7a88">gris</b> = chiffre déjà compté sur une image précédente.<br>
+    C'est une <b>estimation</b> : un chiffre caché par un effet visuel, superposé à un autre ou disparu entre deux lectures n'est pas compté.
+    L'app lit seulement l'image : aucune touche ni aucun clic n'est envoyé au jeu. La lecture se fait sur ce PC avec l'OCR de Windows, aucune image n'est enregistrée ni envoyée.
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const msg = (t, cls = '') => { $('msg').textContent = t; $('msg').className = cls; };
+const fmt = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M'
+               : n >= 1e4 ? (n / 1e3).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' k'
+               : Math.round(n).toLocaleString('fr-FR');
+
+// ---- réglages mémorisés (confort uniquement : la page marche sans) ----
+// zone par défaut : autour du réticule (les chiffres apparaissent en éventail autour du centre)
+const DEF = { zL: 20, zT: 12, zW: 60, zH: 70, filter: true, thr: 125, fps: '4', source: 'auto', compact: false, overlay: false, corner: 'top-right' };
+const KEY = 'dpsCfg2';   // nouvelle clé : les anciens réglages (zone, source) ne s'appliquent plus
+let cfg = { ...DEF };
+try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
+const saveCfg = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };
+for (const k of ['zL', 'zT', 'zW', 'zH', 'thr']) { $(k).value = cfg[k]; $(k).oninput = () => { cfg[k] = Number($(k).value) || 0; saveCfg(); showThr(); }; }
+$('filter').checked = cfg.filter; $('filter').onchange = () => { cfg.filter = $('filter').checked; saveCfg(); };
+$('fps').value = cfg.fps; $('fps').onchange = () => { cfg.fps = $('fps').value; saveCfg(); };
+const showThr = () => { $('thrV').textContent = cfg.thr; };
+showThr();
+const setCompact = on => { cfg.compact = on; $('compact').checked = on; document.body.classList.toggle('compact', on); saveCfg(); };
+$('compact').onchange = () => setCompact($('compact').checked);
+$('leaveCompact').onclick = () => setCompact(false);
+setCompact(!!cfg.compact);
+$('onTop').onchange = () => window.dps.onTop($('onTop').checked);
+const applyOverlay = () => window.dps.overlay({ on: cfg.overlay, corner: cfg.corner });
+$('overlay').checked = cfg.overlay; $('corner').value = cfg.corner;
+$('overlay').onchange = () => { cfg.overlay = $('overlay').checked; saveCfg(); applyOverlay(); };
+$('corner').onchange = () => { cfg.corner = $('corner').value; saveCfg(); applyOverlay(); };
+if (cfg.overlay) applyOverlay();
+
+// ---- sources (écrans et fenêtres) ----
+async function loadSources() {
+  const list = await window.dps.sources();
+  const sel = $('source'); sel.replaceChildren();
+  const auto = el('option', null, '★ Automatique (écran où se trouve Warframe)'); auto.value = 'auto'; sel.append(auto);
+  const group = (label, items) => {
+    if (!items.length) return;
+    const g = el('optgroup'); g.label = label;
+    for (const s of items) { const o = el('option', null, s.game ? `${s.name} (le jeu)` : s.name); o.value = s.id; g.append(o); }
+    sel.append(g);
+  };
+  group('Écrans', list.filter(s => s.screen));
+  group('Fenêtres', list.filter(s => !s.screen).sort((a, b) => b.game - a.game));
+  sel.value = list.some(s => s.id === cfg.source) ? cfg.source : 'auto';
+}
+$('source').onchange = () => { cfg.source = $('source').value; saveCfg(); };
+$('refresh').onclick = loadSources;
+
+// ---- capture + lecture ----
+let stream = null, video = null, running = false, loopGen = 0;
+const work = document.createElement('canvas');
+const wctx = work.getContext('2d', { willReadFrequently: true });
+const history = [];    // { t, dps } pour la courbe
+
+async function start() {
+  msg('');
+  cfg.source = $('source').value; saveCfg();
+  $('start').disabled = true;
+  const st = await window.dps.start(cfg.source);
+  if (!st.ok) { $('start').disabled = false; return msg(st.error, 'err'); }
+  $('capturing').textContent = `● Capture : ${st.name}${st.why ? ` (${st.why})` : ''}`;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false });
+  } catch (err) {
+    await window.dps.stop();
+    $('start').disabled = false;
+    return msg(`Capture impossible : ${err.message}`, 'err');
+  }
+  video = document.createElement('video');
+  video.muted = true; video.srcObject = stream;
+  await video.play();
+  stream.getVideoTracks()[0].onended = () => stop('La source capturée a été fermée.');
+  running = true;
+  $('capturing').hidden = false;
+  $('start').disabled = true; $('stop').disabled = false; $('source').disabled = true;
+  loop(++loopGen);
+}
+
+async function stop(reason) {
+  running = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video = null;
+  await window.dps.stop();
+  $('start').disabled = false; $('stop').disabled = true; $('source').disabled = false;
+  $('capturing').hidden = true;
+  msg(reason || 'Lecture arrêtée.', reason ? 'err' : '');
+}
+
+// une seule boucle à la fois : un arrêt/redémarrage rapide ne doit pas en laisser tourner deux
+async function loop(gen) {
+  while (running && gen === loopGen) {
+    const t0 = performance.now();
+    try { await readOnce(); } catch (err) { msg(err.message, 'err'); }
+    const wait = 1000 / Number(cfg.fps) - (performance.now() - t0);
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  }
+}
+
+async function readOnce() {
+  const vw = video?.videoWidth, vh = video?.videoHeight;
+  if (!vw || !vh) return;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const L = clamp(cfg.zL, 0, 90) / 100, T = clamp(cfg.zT, 0, 90) / 100;
+  const W = clamp(cfg.zW, 10, 100 - cfg.zL) / 100, H = clamp(cfg.zH, 10, 100 - cfg.zT) / 100;
+  const sx = Math.round(vw * L), sy = Math.round(vh * T), sw = Math.round(vw * W), sh = Math.round(vh * H);
+  const scale = Math.min(2, 2400 / sw, 1500 / sh);    // agrandi ×2 (l'OCR lit mieux les grands caractères), dans la limite de l'OCR Windows
+  work.width = Math.round(sw * scale); work.height = Math.round(sh * scale);
+  wctx.drawImage(video, sx, sy, sw, sh, 0, 0, work.width, work.height);
+  if (cfg.filter) {
+    const img = wctx.getImageData(0, 0, work.width, work.height), d = img.data, thr = cfg.thr;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.max(d[i], d[i + 1], d[i + 2]) >= thr ? 0 : 255;    // chiffre clair → noir sur fond blanc
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    wctx.putImageData(img, 0, 0);
+  }
+  const takenAt = Date.now();
+  const blob = await new Promise(r => work.toBlob(r, 'image/png'));
+  const png = new Uint8Array(await blob.arrayBuffer());
+  const res = await window.dps.frame(png, takenAt);
+  if (!res.ok && res.error) msg(res.error, 'err');
+  else if ($('msg').className === 'err') msg('');
+  show(res, takenAt);
+  drawPreview(res.words || [], res.counted || []);
+}
+
+// ---- affichage ----
+function show(s, t) {
+  $('cardDps').classList.toggle('idle', !s.inCombat);
+  $('vDps').textContent = fmt(s.dps || 0);
+  $('sDps').textContent = s.inCombat ? '5 dernières secondes' : 'hors combat';
+  const f = s.fight;
+  $('kFight').textContent = s.inCombat ? 'Combat en cours' : 'Dernier combat';
+  $('vAvg').textContent = f ? fmt(f.avgDps) : '—';
+  $('sAvg').textContent = f ? `DPS moyen · ${fmt(f.total)} en ${f.seconds.toLocaleString('fr-FR')} s · ${f.hits} coups` : 'DPS moyen';
+  $('vPeak').textContent = s.session.peak ? fmt(s.session.peak) : '—';
+  $('vTotal').textContent = s.session.total ? fmt(s.session.total) : '—';
+  $('sTotal').textContent = `dégâts lus · ${s.session.hits} coups` + (s.session.rejected ? ` · ${s.session.rejected} lecture(s) aberrante(s) ignorée(s)` : '');
+  if (s.counted?.length) {
+    const log = $('log');
+    for (const v of s.counted) log.prepend(el('span', null, fmt(v)));
+    while (log.childElementCount > 40) log.lastElementChild.remove();
+  }
+  history.push({ t, dps: s.dps || 0 });
+  while (history.length && t - history[0].t > 60000) history.shift();
+  drawChart(t);
+}
+
+function drawChart(now) {
+  const c = $('chart'), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const max = Math.max(1, ...history.map(p => p.dps));
+  g.strokeStyle = 'rgba(200,168,75,.12)'; g.fillStyle = '#7a8a9a'; g.font = "11px 'Share Tech Mono', monospace"; g.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = 6 + (h - 20) * i / 3;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    g.fillText(fmt(max * (1 - i / 3)), 4, y - 2 + (i === 0 ? 12 : 0));
+  }
+  if (history.length < 2) return;
+  const x = t => w - (now - t) / 60000 * w, y = v => 6 + (h - 20) * (1 - v / max);
+  g.beginPath();
+  history.forEach((p, i) => i ? g.lineTo(x(p.t), y(p.dps)) : g.moveTo(x(p.t), y(p.dps)));
+  g.strokeStyle = '#ff8a3d'; g.lineWidth = 2; g.stroke();
+  g.lineTo(x(history[history.length - 1].t), h - 14); g.lineTo(x(history[0].t), h - 14); g.closePath();
+  g.fillStyle = 'rgba(255,138,61,.12)'; g.fill();
+}
+
+function drawPreview(words, counted) {
+  if ($('preview').offsetParent === null) return;     // masqué (mode compact)
+  const c = $('preview');
+  c.width = work.width; c.height = work.height;
+  const g = c.getContext('2d');
+  g.drawImage(work, 0, 0);
+  const left = [...counted];
+  g.lineWidth = Math.max(2, work.width / 400);
+  for (const w of words) {
+    const i = left.indexOf(w.value);
+    g.strokeStyle = i >= 0 ? '#ff8a3d' : '#6c7a88';
+    if (i >= 0) left.splice(i, 1);
+    g.strokeRect(w.x - 3, w.y - 3, w.w + 6, w.h + 6);
+  }
+}
+
+$('start').onclick = start;
+$('stop').onclick = () => stop();
+$('reset').onclick = async () => { history.length = 0; $('log').replaceChildren(); show(await window.dps.reset(), Date.now()); };
+window.addEventListener('pagehide', () => { if (running) stop(); window.dps.onTop(false); window.dps.overlay({ on: false }); });
+
+loadSources().catch(err => msg(`Liste des sources indisponible : ${err.message}`, 'err'));
+drawChart(Date.now());
+</script>
+</body>
+</html>

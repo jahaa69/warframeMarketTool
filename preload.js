@@ -41,3 +41,23 @@ contextBridge.exposeInMainWorld('settings', {
   set:         updates   => ipcRenderer.invoke('settings:set', updates),
   diagnostics: ()        => ipcRenderer.invoke('settings:diagnostics'),
 });
+
+// Page DPS : la page envoie des images déjà découpées, le main fait l'OCR et le calcul
+contextBridge.exposeInMainWorld('dps', {
+  sources:     ()        => ipcRenderer.invoke('dps:sources'),
+  start:       id        => ipcRenderer.invoke('dps:start', id),
+  stop:        ()        => ipcRenderer.invoke('dps:stop'),
+  reset:       ()        => ipcRenderer.invoke('dps:reset'),
+  frame:       (png, t)  => ipcRenderer.invoke('dps:frame', png, t),
+  onTop:       on        => ipcRenderer.invoke('dps:onTop', on),
+  overlay:     opts      => ipcRenderer.invoke('dps:overlay', opts),
+});
+
+// Paramètres › Mise à jour : la page ne choisit ni l'URL ni le fichier lancé
+contextBridge.exposeInMainWorld('updates', {
+  check:       ()        => ipcRenderer.invoke('update:check'),
+  download:    ()        => ipcRenderer.invoke('update:download'),
+  install:     ()        => ipcRenderer.invoke('update:install'),
+  showFile:    ()        => ipcRenderer.invoke('update:showFile'),
+  onProgress:  cb        => { ipcRenderer.removeAllListeners('update:progress'); ipcRenderer.on('update:progress', (_e, p) => cb(p)); },
+});
